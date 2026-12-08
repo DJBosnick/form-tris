@@ -121,6 +121,11 @@ function gravityMs(level) {
   return Math.max(Math.pow(0.8 - (l - 1) * 0.007, l - 1) * 1000, 0.5);
 }
 
+// gravity is already instant by level 20, so past level 15 the lock timer shrinks instead: 25ms per level down to a 150ms floor at level 29
+function lockDelay(level) {
+  return Math.max(LOCK_DELAY - Math.max(level - 15, 0) * 25, 150);
+}
+
 // moving or rotating while on the ground gives a bit more time, but only 15 times
 function afterMove(game) {
   const p = game.piece;
@@ -184,7 +189,7 @@ export function update(game, dt) {
   if (isGrounded(game)) {
     game.fall = 0;
     game.lockTimer += dt;
-    if (game.lockTimer >= LOCK_DELAY) lockPiece(game);
+    if (game.lockTimer >= lockDelay(game.level)) lockPiece(game);
     return;
   }
   game.lockTimer = 0;
