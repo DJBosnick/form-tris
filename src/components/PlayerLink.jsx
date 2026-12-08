@@ -1,5 +1,5 @@
 import { RANKS } from '../game/achievements.js';
-import { COSMETIC_RANKS } from '../game/shop.js';
+import { cosmeticRank } from '../game/shop.js';
 import { pictureFile } from '../game/pictures.js';
 import { pictureEffect, titleEffect } from '../cosmetics.js';
 import Fx from './Fx.jsx';
@@ -19,7 +19,7 @@ export function Badge({ id, big, quiet }) {
     );
   }
 
-  const bought = Object.hasOwn(COSMETIC_RANKS, id) ? COSMETIC_RANKS[id] : null;
+  const bought = cosmeticRank(id);
   if (!bought) return null;
   const style = { background: bought.bg, color: bought.color, borderColor: bought.border || bought.bg };
   return (

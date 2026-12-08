@@ -131,8 +131,9 @@ function Controls({ user, save }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [listening, keys]);
 
-  function clearSecond(action) {
-    change({ ...keys, [action]: [keys[action][0]] });
+  // takes off the last key of an action, optional ones (like Rotate 180) can end up with none
+  function clearLast(action) {
+    change({ ...keys, [action]: keys[action].slice(0, -1) });
   }
 
   function restore() {
@@ -146,7 +147,7 @@ function Controls({ user, save }) {
   return (
     <>
       <h2 className="box-title">Controls</h2>
-      <p className="fine">Click a key, then press the new one. Esc cancels. A key can only do one thing. Changes work in your next piece, no restart.</p>
+      <p className="fine">Click a key, then press the new one. Esc cancels. A key can only do one thing. Changes work in your next piece, no restart. Rotate 180 is off until you add a key for it.</p>
       <ul className="bind-list">
         {ACTIONS.map((a) => (
           <li key={a.id}>
@@ -170,8 +171,8 @@ function Controls({ user, save }) {
                   </button>
                 );
               })}
-              {keys[a.id].length > 1 && (
-                <button type="button" className="btn small ghost" onClick={() => clearSecond(a.id)} aria-label={`Remove the second key for ${a.label}`}>
+              {keys[a.id].length > (a.optional ? 0 : 1) && (
+                <button type="button" className="btn small ghost" onClick={() => clearLast(a.id)} aria-label={`Remove the last key for ${a.label}`}>
                   Clear
                 </button>
               )}
@@ -265,7 +266,7 @@ function Pictures({ user, onChanged, setStatus, setError }) {
   return (
     <>
       <h2 className="box-title">Pictures</h2>
-      <PicturePicker mine={profile.mine} byAdmin={profile.pictureByAdmin} onPick={pick} />
+      <PicturePicker mine={profile.mine} onPick={pick} />
     </>
   );
 }

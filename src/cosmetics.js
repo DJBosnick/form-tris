@@ -1,5 +1,5 @@
 import { PICTURES } from './game/pictures.js';
-import { COSMETIC_RANKS } from './game/shop.js';
+import { cosmeticRank } from './game/shop.js';
 
 // visual effects an item can have. an item names one in its `effect` field (see pictures.js and game/shop.js).
 // they only change how something looks, never what a player can do. to add one: put it here, give it css in app.css
@@ -15,7 +15,8 @@ export function pictureEffect(pictureKey) {
 
 // the effect of a shown title (earned ranks and owner/admin have none), or null
 export function titleEffect(titleId) {
-  return Object.hasOwn(COSMETIC_RANKS, titleId) && COSMETIC_RANKS[titleId].effect ? COSMETIC_RANKS[titleId].effect : null;
+  const rank = cosmeticRank(titleId);
+  return rank && rank.effect ? rank.effect : null;
 }
 
 // where a picture and titles are shown together, only one of them sparkles. the picture goes first, so the titles stay quiet

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import Logo from './Logo.jsx';
 import BuyModal from './BuyModal.jsx';
 import PlayerLink, { Badge, Badges } from './PlayerLink.jsx';
-import { getShop, buyItem, equipPicture, chooseRanks } from '../api.js';
+import Creator from './Creator.jsx';
+import { getShop, buyItem, equipPicture, chooseRanks, getMyCustom } from '../api.js';
 import { PICTURES, DEFAULT_PICTURE, pictureFile } from '../game/pictures.js';
 import { MAX_SHOWN_RANKS } from '../game/achievements.js';
 
@@ -44,11 +45,15 @@ export default function Shop({ user, onBack, onBought, onChanged, onProfile }) {
   const [buying, setBuying] = useState(null); // the item being paid for
   const [tab, setTab] = useState('pictures');
   const [fresh, setFresh] = useState(''); // the item just bought, for a small pop
+  const [custom, setCustom] = useState(null); // the player's own submissions and the price of one
 
   function load() {
     getShop()
       .then(setShop)
       .catch((err) => setError(err.message));
+    getMyCustom()
+      .then(setCustom)
+      .catch(() => {});
   }
   useEffect(load, []);
 
@@ -127,6 +132,9 @@ export default function Shop({ user, onBack, onBought, onChanged, onProfile }) {
               <button type="button" className={tab === 'ranks' ? 'tab on' : 'tab'} onClick={() => setTab('ranks')}>
                 Ranks <small>{ownedCount(ranks)}/{ranks.length}</small>
               </button>
+              <button type="button" className={tab === 'create' ? 'tab on' : 'tab'} onClick={() => setTab('create')}>
+                Create
+              </button>
             </div>
           )}
         </div>
@@ -203,6 +211,46 @@ export default function Shop({ user, onBack, onBought, onChanged, onProfile }) {
                 );
               })}
             </ul>
+          </>
+        )}
+
+        {shop && tab === 'create' && custom && (
+          <>
+            <Creator prices={custom.prices} onDone={load} />
+            <div className="box">
+              <h3 className="box-title">Your submissions</h3>
+              {custom.items.length === 0 && <p className="fine">Nothing yet. Pictures and ranks you pay for show up here while an admin checks them.</p>}
+              <ul className="admin-list custom-queue">
+                {custom.items.map((item) => {
+                  const equipped = item.key && shop.mine.picture === item.key;
+                  const place = item.key ? shop.mine.titles.indexOf(item.key) : -1;
+                  return (
+                    <li key={item.id}>
+                      {item.kind === 'rank' && item.status === 'approved' ? (
+                        <Badge id={item.key} big />
+                      ) : item.hasImage ? (
+                        <img className="avatar" src={`/api/custom/${item.id}/image`} width={64} height={64} alt="" />
+                      ) : (
+                        <span className="badge cosmetic big">{item.title}</span>
+                      )}
+                      <div>
+                        <b>{item.title}</b>
+                        <div className="fine">
+                          <span className={`status ${item.status === 'approved' ? 'done' : item.status === 'rejected' ? 'failed' : 'pending'}`}>{item.status === 'unsure' ? 'checking payment' : item.status}</span>
+                          {item.reason ? ` · ${item.reason}` : ''}
+                        </div>
+                      </div>
+                      {item.status === 'approved' && item.kind === 'picture' && (
+                        <button type="button" className="btn small ghost" disabled={equipped} onClick={() => equip(item.key)}>Equip</button>
+                      )}
+                      {item.status === 'approved' && item.kind === 'rank' && (
+                        <button type="button" className="btn small ghost" onClick={() => toggleRank(item.key)}>{place >= 0 ? 'Hide' : 'Show'}</button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </>
         )}
       </section>

@@ -15,6 +15,20 @@ export const COSMETIC_RANKS = {
   blockillionaire: { name: 'BLOCKILLIONAIRE', text: "The economy is in shambles. You're doing great.", price: 5000, bg: '#facc15', color: '#000', rare: true, effect: 'sparkle' },
 };
 
+// ranks made by players and approved by an admin. the ids look like custom-12, the server sends the details once you log in
+export const CUSTOM_RANK = /^custom-\d{1,9}$/;
+let customRanks = {};
+
+export function setCustomRanks(ranks) {
+  customRanks = ranks || {};
+}
+
+// a bought rank or an approved custom one, null if the id is neither
+export function cosmeticRank(id) {
+  if (Object.hasOwn(COSMETIC_RANKS, id)) return COSMETIC_RANKS[id];
+  return Object.hasOwn(customRanks, id) ? customRanks[id] : null;
+}
+
 // every item the shop sells, pictures first. the ids are the keys above, so they never clash with each other
 export function allItems() {
   const items = [];

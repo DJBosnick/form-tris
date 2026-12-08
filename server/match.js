@@ -1,17 +1,19 @@
 import crypto from 'node:crypto';
 import { encodeBoard, isBoardString, stackHeight, seededRandom, BOARD_SIZE } from '../src/game/versus.js';
-import { makeBotGame, botMove, botDelay } from './bot.js';
+import { makeBotGame, botMove, botDelay, makePuyoBotGame, botMovePuyo } from './bot.js';
+import { encodePuyoBoard, isPuyoBoardString, puyoStackHeight, PUYO_BOARD_SIZE } from '../src/game/puyo.js';
 import { sendTo, sendMany } from './hub.js';
 
 const COUNTDOWN = 3000; // the game's own countdown, bots wait it out too
 const TICK = 50;
 const PREVIEW_EVERY = 250; // opponent boards go out four times a second
-const PREVIEW_COUNT = { standard: 31, royale: 16, rush: 31 }; // boards one player is sent, royale only gets a handful
+const PREVIEW_COUNT = { standard: 31, royale: 16, rush: 31, puyo: 31 }; // boards one player is sent, royale only gets a handful
 const AFK_MS = 40000; // a game that never locks a piece in this long is frozen or abandoned
 const SUDDEN_AFTER = 180000; // after 3 minutes garbage starts piling on everyone so matches always end
 const SUDDEN_EVERY = 10000;
 const KO_WINDOW = 20000; // a player who dies within this long of being hit counts as a KO for the attacker
 const MAX_BADGES = 4;
+const PUYO_COLS_PER_ROW = 6;
 const MODES = ['random', 'attackers', 'knockouts', 'badges', 'manual'];
 
 // starts a match for everyone in the lobby with the player role. onEnd gets the results
@@ -39,7 +41,7 @@ export function startMatch(lobby, onEnd) {
       targetId: null, // who the last attack went to
       hitBy: null,
       hitAt: 0,
-      board: '0'.repeat(BOARD_SIZE),
+      board: '0'.repeat(lobby.kind === 'puyo' ? PUYO_BOARD_SIZE : BOARD_SIZE),
       ver: 0, // goes up whenever the board changes, so only changed boards get sent
       height: 0,
       lastActive: now + COUNTDOWN,
@@ -49,7 +51,7 @@ export function startMatch(lobby, onEnd) {
       nextAt: 0,
     };
     if (m.bot) {
-      p.game = makeBotGame(seededRandom(seed));
+      p.game = (lobby.kind === 'puyo' ? makePuyoBotGame : makeBotGame)(seededRandom(seed));
       p.nextAt = now + COUNTDOWN + 500 + Math.random() * 1500;
       // stronger bots aim smarter
       if (m.level >= 7) p.targetMode = 'knockouts';
@@ -110,7 +112,8 @@ function tick(match) {
   const elapsed = now - match.startAt;
   if (match.kind !== 'rush' && elapsed > SUDDEN_AFTER && now - match.lastSudden >= SUDDEN_EVERY) {
     match.lastSudden = now;
-    const lines = 1 + Math.floor((elapsed - SUDDEN_AFTER) / 30000);
+    let lines = 1 + Math.floor((elapsed - SUDDEN_AFTER) / 30000);
+    if (match.kind === 'puyo') lines *= PUYO_COLS_PER_ROW; // a whole row of nuisance
     for (const p of match.players.values()) if (p.alive) deliver(p, lines, null);
   }
 
@@ -121,14 +124,15 @@ function tick(match) {
 }
 
 function botTurn(match, p, now) {
-  const placed = botMove(p.game, p.level);
+  const puyo = match.kind === 'puyo';
+  const placed = puyo ? botMovePuyo(p.game, p.level) : botMove(p.game, p.level);
   for (const e of p.game.events.splice(0)) {
     if (e.type === 'attack') sendAttack(match, p, e.lines);
   }
 
-  p.board = encodeBoard(p.game.board);
+  p.board = puyo ? encodePuyoBoard(p.game.board) : encodeBoard(p.game.board);
   p.ver++;
-  p.height = stackHeight(p.board);
+  p.height = puyo ? puyoStackHeight(p.board) : stackHeight(p.board);
   p.nextAt = now + botDelay(p.level);
 
   if (!placed || p.game.state === 'over') return eliminate(match, p);
@@ -353,20 +357,23 @@ export function matchMessage(match, userId, msg) {
     if (p.lines >= match.target) finishRush(match, p);
   } else if (msg.type === 'attack') {
     const lines = msg.lines;
-    if (!Number.isInteger(lines) || lines < 1 || lines > 10) return;
+    // a puyo chain sends a lot more at once than a tetris clear does, so it gets bigger limits
+    const puyo = match.kind === 'puyo';
+    if (!Number.isInteger(lines) || lines < 1 || lines > (puyo ? 60 : 10)) return;
 
     // a game can't really send more than this much, anything past it is thrown away
     const seconds = (now - match.startAt) / 1000;
-    if (p.claimed + lines > seconds * 6 + 12) return;
+    if (p.claimed + lines > (puyo ? seconds * 25 + 60 : seconds * 6 + 12)) return;
     p.claimed += lines;
     sendAttack(match, p, lines);
   } else if (msg.type === 'board') {
-    if (!isBoardString(msg.rows) || now - p.lastBoard < 100) return;
+    const puyo = match.kind === 'puyo';
+    if (!(puyo ? isPuyoBoardString(msg.rows) : isBoardString(msg.rows)) || now - p.lastBoard < 100) return;
     p.lastBoard = now;
     p.lastActive = now;
     p.board = msg.rows;
     p.ver++;
-    p.height = stackHeight(msg.rows);
+    p.height = puyo ? puyoStackHeight(msg.rows) : stackHeight(msg.rows);
   } else if (msg.type === 'dead') {
     eliminate(match, p);
   }

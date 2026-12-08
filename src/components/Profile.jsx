@@ -142,7 +142,7 @@ export default function Profile({ id, user, lobby, onInvite, onChanged, onClose 
             {isMe && profile.mine && (
               <>
                 <TitlePicker mine={profile.mine} onToggle={toggleTitle} />
-                <PicturePicker mine={profile.mine} byAdmin={profile.pictureByAdmin} onPick={pickPicture} />
+                <PicturePicker mine={profile.mine} onPick={pickPicture} />
                 <p className="fine">More pictures and ranks are in the Shop, and everything here is also in Settings.</p>
               </>
             )}
@@ -159,6 +159,10 @@ export default function Profile({ id, user, lobby, onInvite, onChanged, onClose 
               <li>
                 <span>Block Blast score</span>
                 <b>{profile.bests.blast ? `${profile.bests.blast.value.toLocaleString()} · #${profile.bests.blast.rank}` : '--'}</b>
+              </li>
+              <li>
+                <span>Puyo Puyo score</span>
+                <b>{profile.bests.puyo ? `${profile.bests.puyo.value.toLocaleString()} · #${profile.bests.puyo.rank}` : '--'}</b>
               </li>
               <li>
                 <span>40L time</span>
@@ -193,6 +197,8 @@ export default function Profile({ id, user, lobby, onInvite, onChanged, onClose 
             <Cell label="Tetrises" value={s.tetrises.toLocaleString()} />
             <Cell label="Perfect clears" value={s.perfects.toLocaleString()} />
             <Cell label="Best combo" value={`x${s.maxCombo}`} />
+            <Cell label="Puyos popped" value={s.puyosPopped.toLocaleString()} />
+            <Cell label="Best puyo chain" value={s.maxChain} />
             <Cell label="Matches" value={s.matches.toLocaleString()} />
             <Cell label="Match wins" value={s.matchWins.toLocaleString()} />
             <Cell label="KOs" value={s.kos.toLocaleString()} />

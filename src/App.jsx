@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { getMe, startRound, logout, getAnnouncement } from './api.js';
+import { getMe, startRound, logout, getAnnouncement, getCustomRanks, admin } from './api.js';
+import { setCustomRanks } from './game/shop.js';
 import Backdrop from './components/Backdrop.jsx';
 import LoginScreen from './components/LoginScreen.jsx';
 import Menu from './components/Menu.jsx';
 import GameScreen from './components/GameScreen.jsx';
 import BlastScreen from './components/BlastScreen.jsx';
+import PuyoScreen from './components/PuyoScreen.jsx';
 import PayModal from './components/PayModal.jsx';
 import BuyModal from './components/BuyModal.jsx';
 import Shop from './components/Shop.jsx';
@@ -16,6 +18,8 @@ import Profile from './components/Profile.jsx';
 import Toasts from './components/Toasts.jsx';
 import Settings from './components/Settings.jsx';
 import Invites from './components/Invites.jsx';
+import Announcement from './components/Announcement.jsx';
+import Baldi from './components/Baldi.jsx';
 import { useConnection } from './useConnection.js';
 import { setActiveKeys } from './game/keys.js';
 import { ACHIEVEMENTS, RANKS } from './game/achievements.js';
@@ -32,6 +36,7 @@ export default function App() {
   const [profileId, setProfileId] = useState(null); // the profile open on top of whatever screen we're on
   const [toasts, setToasts] = useState([]);
   const [showShop, setShowShop] = useState(false);
+  const [, setRanksLoaded] = useState(0); // only here to draw again once the custom ranks arrive
   const [showAdmin, setShowAdmin] = useState(false);
   const [announcement, setAnnouncement] = useState(null);
   const [hiddenNote, setHiddenNote] = useState(0); // id of the announcement the player closed
@@ -39,7 +44,29 @@ export default function App() {
   const [acceptedInvite, setAcceptedInvite] = useState(null); // an invite the player accepted, multiplayer takes it from here
 
   // the connection stays open on every screen so invitations always arrive
-  const net = useConnection(user, (reply) => notify('Invite declined', reply.name, 'X', 'red'));
+  const [baldis, setBaldis] = useState([]); // pictures fading across the screen right now
+  const [adminOpen, setAdminOpen] = useState(false); // the admin panel opened with shift + h
+
+  // admins push announcements and the Baldi picture over the connection
+  function pushed(m) {
+    if (m.type === 'announce') setAnnouncement(m.announcement);
+    else if (m.type === 'baldi') setBaldis((list) => [...list, { key: `b-${Date.now()}-${Math.random()}`, seconds: m.seconds }]);
+  }
+
+  const net = useConnection(user, (reply) => notify('Invite declined', reply.name, 'X', 'red'), pushed);
+
+  // shift + h opens the admin panel over whatever screen an admin is on, and again closes it
+  const isAdmin = !!(user && user.isAdmin);
+  useEffect(() => {
+    if (!isAdmin) return;
+    function onKey(e) {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+      if (typing || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== 'h') return;
+      setAdminOpen((open) => !open);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isAdmin]);
 
   // saved controls and effects apply as soon as we know whose they are
   useEffect(() => {
@@ -66,8 +93,21 @@ export default function App() {
         .then((data) => setAnnouncement(data.announcement))
         .catch(() => {});
     }
+    // approved custom ranks, so every badge on screen can be drawn
+    function loadRanks() {
+      getCustomRanks()
+        .then((data) => {
+          setCustomRanks(data.ranks);
+          setRanksLoaded((n) => n + 1);
+        })
+        .catch(() => {});
+    }
     check();
-    const timer = setInterval(check, 30000);
+    loadRanks();
+    const timer = setInterval(() => {
+      check();
+      loadRanks();
+    }, 30000);
     return () => clearInterval(timer);
   }, [!!user]);
 
@@ -80,6 +120,21 @@ export default function App() {
 
   function notify(label, name, icon, color) {
     setToasts((list) => [...list, { key: `n-${Date.now()}-${Math.random()}`, label, name, icon, color }]);
+  }
+
+  // an admin joins any lobby from the panel. the multiplayer screen opens first so it can catch a match already in progress
+  async function adminJoin(code, spectate, ghost = false) {
+    setShowAdmin(false);
+    setAdminOpen(false);
+    setInMulti(true);
+    try {
+      await new Promise((done) => setTimeout(done, 150));
+      await admin('POST', `/lobbies/${code}/join`, { spectate, ghost });
+    } catch (err) {
+      setInMulti(false);
+      setShowAdmin(true);
+      notify('Could not join', err.message, '!', 'red');
+    }
   }
 
   // a finished round or match can unlock achievements and ranks, each gets a small notification
@@ -156,7 +211,7 @@ export default function App() {
     screenKey = 'login';
   } else if (round) {
     const costText = user.playsFree ? 'free' : `${cost} Digipogs`;
-    const Game = round.mode === 'blast' ? BlastScreen : GameScreen;
+    const Game = { blast: BlastScreen, puyo: PuyoScreen }[round.mode] || GameScreen;
     screen = (
       <Game
         mode={round.mode}
@@ -213,7 +268,7 @@ export default function App() {
     );
     screenKey = 'shop';
   } else if (showAdmin && user.isAdmin) {
-    screen = <Admin user={user} onBack={() => setShowAdmin(false)} onProfile={setProfileId} />;
+    screen = <Admin user={user} onBack={() => setShowAdmin(false)} onProfile={setProfileId} onJoin={adminJoin} />;
     screenKey = 'admin';
   } else if (showBoards) {
     screen = <Leaderboard user={user} onBack={() => setShowBoards(false)} onProfile={setProfileId} />;
@@ -243,13 +298,15 @@ export default function App() {
   return (
     <>
       <Backdrop />
-      {user && announcement && announcement.id !== hiddenNote && (
-        <div className="announce" role="status">
-          <b>Announcement</b>
-          <span>{announcement.text}</span>
-          <button type="button" className="btn small ghost" onClick={() => setHiddenNote(announcement.id)}>
-            Close
-          </button>
+      {user && announcement && announcement.id !== hiddenNote && <Announcement key={announcement.id} note={announcement} onClose={() => setHiddenNote(announcement.id)} />}
+      {baldis.map((b) => (
+        <Baldi key={b.key} seconds={b.seconds} onDone={() => setBaldis((list) => list.filter((x) => x.key !== b.key))} />
+      ))}
+      {adminOpen && isAdmin && (
+        <div className="admin-pop-wrap" onMouseDown={(e) => e.target === e.currentTarget && setAdminOpen(false)}>
+          <div className="admin-pop">
+            <Admin user={user} overlay onBack={() => setAdminOpen(false)} onProfile={setProfileId} onJoin={adminJoin} />
+          </div>
         </div>
       )}
       <div className="screen" key={screenKey}>

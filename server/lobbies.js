@@ -193,6 +193,37 @@ export function joinLobby(user, input, invited = false) {
   return spectate;
 }
 
+// admins walk into any lobby: no password, no entry fee, no ban check. they only watch a match in progress,
+// and can only play if there is a free slot. admin.js checks who is asking and logs it
+export function adminJoin(user, code, wantSpectate, ghost = false) {
+  const id = String(user.id);
+  const lobby = lobbies.get(String(code).toUpperCase());
+  if (!lobby) throw fail('that lobby is gone');
+  if (inLobby.get(id) === lobby) throw fail('you are already in that lobby');
+  if (inRunningMatch(user.id)) throw fail('finish your match first');
+
+  // a ghost is a hidden spectator, nobody else sees them in the member list
+  const spectate = wantSpectate === true || ghost || lobby.status === 'playing';
+  if (!spectate && playersIn(lobby).length >= lobby.max) throw fail('that lobby is full, join as a spectator instead');
+
+  leaveLobby(user.id);
+  lobby.members.push({
+    id,
+    name: user.name,
+    bot: false,
+    role: spectate ? 'spectator' : 'player',
+    paid: !spectate,
+    noCredit: true, // never given a saved entry if the lobby is closed
+    ghost,
+    ready: false,
+    joinedAt: Date.now(),
+  });
+  inLobby.set(id, lobby);
+  lobby.dirty = true;
+  if (lobby.status === 'playing') sendTo(user.id, startMessage(lobby, id, true));
+  return spectate;
+}
+
 export function leaveLobby(userId) {
   const id = String(userId);
   const lobby = inLobby.get(id);
@@ -368,6 +399,10 @@ export function startLobbyMatch(userId) {
   const notReady = players.filter((m) => !m.bot && m.id !== lobby.hostId && !m.ready).length;
   if (notReady > 0) throw fail(`${notReady} player${notReady > 1 ? 's are' : ' is'} not ready yet`);
 
+  beginMatch(lobby);
+}
+
+function beginMatch(lobby) {
   lobby.status = 'playing';
   lobby.match = startMatch(lobby, (results, info) => endMatch(lobby, results, info));
   lobby.dirty = true;
@@ -399,7 +434,7 @@ export function gameMessage(userId, msg) {
 }
 
 // what the lobby screen gets, never anything private like the password
-function view(lobby) {
+function view(lobby, viewerId = '') {
   return {
     id: lobby.id,
     name: lobby.name,
@@ -409,15 +444,17 @@ function view(lobby) {
     status: lobby.status,
     isPrivate: lobby.isPrivate,
     lines: lobby.lines,
-    members: lobby.members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      bot: m.bot,
-      level: m.level,
-      ready: m.ready,
-      role: m.role,
-      badges: m.bot ? [] : badgesFor(Number(m.id)),
-    })),
+    members: lobby.members
+      .filter((m) => !m.ghost || m.id === viewerId)
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        bot: m.bot,
+        level: m.level,
+        ready: m.ready,
+        role: m.role,
+        badges: m.bot ? [] : badgesFor(Number(m.id)),
+      })),
   };
 }
 
@@ -490,9 +527,53 @@ export function adminLobbies() {
       status: lobby.status,
       isPrivate: lobby.isPrivate,
       host: host ? host.name : '',
-      members: lobby.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot, role: m.role })),
+      members: lobby.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot, role: m.role, ghost: !!m.ghost })),
     };
   });
+}
+
+// starts a match right now, without waiting for ready players. it still needs 2 players
+export function adminStart(code) {
+  const lobby = lobbies.get(code);
+  if (!lobby) throw fail('that lobby is gone');
+  if (lobby.status !== 'waiting') throw fail('a match is already running');
+  if (playersIn(lobby).length < MIN_PLAYERS) throw fail('you need at least 2 players');
+  beginMatch(lobby);
+}
+
+export function adminRename(code, name) {
+  const lobby = lobbies.get(code);
+  if (!lobby) throw fail('that lobby is gone');
+  lobby.name = readSettings({ name }, lobby, '', true).name;
+  lobby.dirty = true;
+}
+
+export function adminHost(code, targetId) {
+  const lobby = lobbies.get(code);
+  const target = lobby && memberOf(lobby, String(targetId));
+  if (!target || target.bot || target.ghost) throw fail('pick a person to hand the lobby to');
+  lobby.hostId = target.id;
+  lobby.dirty = true;
+}
+
+// puts someone into another lobby: no password, fee or ban check, and they are never given a saved entry for it
+export function adminMove(userId, code) {
+  const id = String(userId);
+  const to = lobbies.get(code);
+  if (!to) throw fail('that lobby is gone');
+  const from = inLobby.get(id);
+  if (!from) throw fail('that player is not in a lobby');
+  if (from === to) throw fail('they are already in that lobby');
+  if (inRunningMatch(userId)) throw fail('they are in the middle of a match');
+
+  const old = memberOf(from, id);
+  const spectate = old.ghost || to.status === 'playing' || playersIn(to).length >= to.max;
+  leaveLobby(userId);
+  to.members.push({ id, name: old.name, bot: false, role: spectate ? 'spectator' : 'player', paid: !spectate, noCredit: !!old.noCredit || !old.paid, ghost: !!old.ghost, ready: false, joinedAt: Date.now() });
+  inLobby.set(id, to);
+  to.dirty = true;
+  sendTo(userId, { type: 'lobby', lobby: view(to, id), notice: 'An admin moved you to another lobby.' });
+  if (to.status === 'playing') sendTo(userId, startMessage(to, id, true));
 }
 
 // shuts a lobby and sends everyone back to the browser. players who paid to get in are given a saved entry, since the lobby was taken away from them
@@ -504,7 +585,7 @@ export function closeLobby(code) {
   for (const m of lobby.members) {
     if (m.bot) continue;
     inLobby.delete(m.id);
-    if (m.paid && Number(m.id) !== config.ownerId) addCredit(m.id);
+    if (m.paid && !m.noCredit && Number(m.id) !== config.ownerId) addCredit(m.id);
     sendTo(m.id, { type: 'lobby', lobby: null, notice: 'An admin closed this lobby.' });
   }
   lobbies.delete(code);
@@ -521,7 +602,7 @@ export function removeFromLobby(userId, notice) {
 
 export function lobbyOf(userId) {
   const lobby = inLobby.get(String(userId));
-  return lobby ? view(lobby) : null;
+  return lobby ? view(lobby, String(userId)) : null;
 }
 
 // sends the lobby screen to everyone in a lobby that changed
@@ -529,9 +610,10 @@ setInterval(() => {
   for (const lobby of lobbies.values()) {
     if (!lobby.dirty) continue;
     lobby.dirty = false;
-    sendMany(
-      lobby.members.filter((m) => !m.bot).map((m) => m.id),
-      { type: 'lobby', lobby: view(lobby) }
-    );
+    const shared = { type: 'lobby', lobby: view(lobby) };
+    for (const m of lobby.members) {
+      if (m.bot) continue;
+      sendTo(m.id, m.ghost ? { type: 'lobby', lobby: view(lobby, m.id) } : shared);
+    }
   }
 }, 100).unref();

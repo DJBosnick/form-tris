@@ -1,5 +1,5 @@
 import { RANKS } from './game/achievements.js';
-import { COSMETIC_RANKS } from './game/shop.js';
+import { cosmeticRank } from './game/shop.js';
 
 // a darker shade of a hex color, for the hard shadow under things (the same look as the --yellow-dk style colors)
 function darken(hex) {
@@ -17,7 +17,8 @@ export function titleName(id) {
   const rank = RANKS.find((r) => r.id === id);
   if (rank) return rank.name;
 
-  return Object.hasOwn(COSMETIC_RANKS, id) ? COSMETIC_RANKS[id].name : null;
+  const bought = cosmeticRank(id);
+  return bought ? bought.name : null;
 }
 
 // the accent color of a title, used for a player's profile. returns { c, dk } or null if the id is unknown
@@ -28,8 +29,8 @@ export function titleColor(id) {
   const rank = RANKS.find((r) => r.id === id);
   if (rank) return { c: `var(--${rank.color})`, dk: `var(--${rank.color}-dk)` };
 
-  if (Object.hasOwn(COSMETIC_RANKS, id)) {
-    const bought = COSMETIC_RANKS[id];
+  const bought = cosmeticRank(id);
+  if (bought) {
     // a black badge (sans.) would vanish on the dark page, so its white outline is the accent
     const c = bought.bg === '#000' ? bought.border || '#fff' : bought.bg;
     return { c, dk: darken(c) };

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as ledger from './ledger.js';
 import { charge } from './formbar.js';
 import { allItems } from '../src/game/shop.js';
 import { owns, grantItem, revokeItem } from './profiles.js';
@@ -52,6 +53,7 @@ for (const entry of state.log) {
     handOver(entry.userId, entry.item);
     entry.status = 'done';
     entry.note = 'finished after a restart';
+    ledger.finishByRef(entry.id, 'paid', entry.note);
     fixed = true;
   } else if (entry.status === 'pending') {
     entry.status = 'unknown';
@@ -64,6 +66,7 @@ if (fixed) save();
 // the multiplayer entry fee is not an item. if somebody paid and could not get in, they keep a saved entry (a credit)
 // that makes their next entry free. it is only ever made when a payment could not be undone, never sold
 export const ENTRY = 'multiplayer-entry';
+ledger.backfill(state.log, ENTRY); // the first time the ledger exists, the old shop log goes into it
 
 export function creditsOf(userId) {
   return state.credits[userId] || 0;
@@ -146,9 +149,11 @@ export async function buy(user, itemId, pin, requestId, expectedPrice) {
     // written down before the payment, so a crash can never lose track of a charge
     const entry = addLog({ requestId, userId: user.id, name: user.name, item: itemId, price, status: 'pending' });
     save();
+    const record = ledger.begin({ userId: user.id, name: user.name, kind: 'shop', item: itemId, amount: price, ref: entry.id });
 
     const paid = await charge(user.id, price, Number(pin), `Form-Tris! shop: ${item.name}`);
     if (!paid.ok) {
+      ledger.finish(record, paid.unsure ? 'unsure' : 'failed', paid.message);
       entry.status = paid.unsure ? 'unknown' : 'failed';
       entry.note = paid.message;
       save();
@@ -159,6 +164,7 @@ export async function buy(user, itemId, pin, requestId, expectedPrice) {
     }
 
     // the money is taken, so the item has to be handed over. 'paid' is saved first so a restart can finish the job
+    ledger.finish(record, 'paid');
     entry.status = 'paid';
     try {
       save();
@@ -219,6 +225,7 @@ export async function payEntry(user, price, pin, requestId, expectedPrice, commi
       if (useSaved) {
         addLog({ requestId, userId: user.id, name: user.name, item: ENTRY, price: 0, status: 'done', note: 'used a saved entry' });
         save();
+        ledger.add({ userId: user.id, name: user.name, kind: 'saved-entry', item: ENTRY, amount: 0, status: 'free', note: 'used a saved entry' });
       }
       result = { joined: true, price: 0 };
     } else {
@@ -226,9 +233,11 @@ export async function payEntry(user, price, pin, requestId, expectedPrice, commi
 
       const entry = addLog({ requestId, userId: user.id, name: user.name, item: ENTRY, price, status: 'pending' });
       save();
+      const record = ledger.begin({ userId: user.id, name: user.name, kind: 'entry', item: ENTRY, amount: price, ref: entry.id });
 
       const paid = await charge(user.id, price, Number(pin), 'Form-Tris! multiplayer entry');
       if (!paid.ok) {
+        ledger.finish(record, paid.unsure ? 'unsure' : 'failed', paid.message);
         entry.status = paid.unsure ? 'unknown' : 'failed';
         entry.note = paid.message;
         save();
@@ -238,6 +247,7 @@ export async function payEntry(user, price, pin, requestId, expectedPrice, commi
         throw fail(402, paid.message);
       }
 
+      ledger.finish(record, 'paid');
       entry.status = 'paid';
       try {
         save();
@@ -254,6 +264,7 @@ export async function payEntry(user, price, pin, requestId, expectedPrice, commi
         addCredit(user.id);
         entry.status = 'done';
         entry.note = `could not join (${err.message}), saved as an entry`;
+        ledger.finish(record, 'paid', entry.note);
         result = { joined: false, saved: true, price, message: `${err.isUser ? err.message : 'something went wrong'}. You were not charged for nothing: your entry is saved, so joining again is free.` };
       }
       try {
@@ -328,6 +339,7 @@ export function gift(admin, target, itemId) {
   if (added) {
     addLog({ userId: target.id, name: target.name, item: itemId, price: 0, status: 'gift', note: `given by ${admin.name}` });
     save();
+    ledger.add({ userId: target.id, name: target.name, kind: 'gift', item: itemId, amount: 0, status: 'free', note: `given by ${admin.name}` });
   }
   return added;
 }
@@ -338,6 +350,7 @@ export function takeBack(admin, target, itemId) {
   if (removed) {
     addLog({ userId: target.id, name: target.name, item: itemId, price: 0, status: 'taken', note: `taken back by ${admin.name}` });
     save();
+    ledger.add({ userId: target.id, name: target.name, kind: 'takeback', item: itemId, amount: 0, status: 'free', note: `taken back by ${admin.name}` });
   }
   return removed;
 }
@@ -351,9 +364,11 @@ export function resolveEntry(entryId, action, admin) {
     handOver(entry.userId, entry.item);
     entry.status = 'done';
     entry.note = `confirmed by ${admin.name}`;
+    ledger.finishByRef(entry.id, 'paid', entry.note);
   } else if (action === 'dismiss') {
     entry.status = 'failed';
     entry.note = `dismissed by ${admin.name}`;
+    ledger.finishByRef(entry.id, 'failed', entry.note);
   } else {
     throw fail(400, 'bad action');
   }

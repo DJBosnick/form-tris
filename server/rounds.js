@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import * as ledger from './ledger.js';
 import { charge } from './formbar.js';
 import { getPrice, addScore } from './leaderboard.js';
 import { recordSolo } from './profiles.js';
 import { SPRINT_LINES } from '../src/game/constants.js';
 
-const modes = ['normal', 'sprint', 'blast'];
+const modes = ['normal', 'sprint', 'blast', 'puyo'];
 const busy = new Set(); // user ids with a payment in progress
 const recent = new Map(); // userId:requestId -> the round we already gave out
 const openRounds = new Map(); // roundId -> who paid for it and when, until its score comes in
@@ -55,9 +56,16 @@ export async function startRound(user, mode, pin, requestId, expectedCost) {
       // rankings change, so only charge the price the player was actually shown
       if (expectedCost !== cost) throw fail(409, `the price is now ${cost} Digipogs, please check it and try again`);
 
-      // formbar wants the pin as a number
+      // formbar wants the pin as a number. the payment is written in the ledger before and after
+      const record = ledger.begin({ userId: user.id, name: user.name, kind: 'round', item: mode, amount: cost });
       const paid = await charge(user.id, cost, Number(pin));
-      if (!paid.ok) throw fail(402, paid.message);
+      if (!paid.ok) {
+        ledger.finish(record, paid.unsure ? 'unsure' : 'failed', paid.message);
+        throw fail(402, paid.message);
+      }
+      ledger.finish(record, 'paid');
+    } else {
+      ledger.add({ userId: user.id, name: user.name, kind: 'round', item: mode, amount: 0, status: 'free', note: 'owner plays free' });
     }
 
     const round = { roundId: crypto.randomUUID(), mode, paid: cost };
@@ -75,6 +83,7 @@ function checkResult(round, r) {
     if (!Number.isInteger(n) || n < 0) return 'bad numbers';
   }
   if (typeof r.won !== 'boolean') return 'bad numbers';
+  if (r.b2bs !== undefined && (!Number.isInteger(r.b2bs) || r.b2bs < 0 || r.b2bs > r.tspins + r.tetrises)) return 'too many back-to-backs';
 
   // the game clock can't run longer than the round has been open, minus the 3 second countdown
   const elapsed = Date.now() - round.start;
@@ -125,6 +134,24 @@ function checkBlast(round, r) {
   return null;
 }
 
+// puyo puyo has no lines. lines is the number of puyos popped and combo is the longest chain
+function checkPuyo(round, r) {
+  for (const n of [r.score, r.lines, r.level, r.time, r.perfects, r.combo]) {
+    if (!Number.isInteger(n) || n < 0) return 'bad numbers';
+  }
+  if (r.time > Date.now() - round.start - 2500) return 'time is longer than the round';
+
+  // every pop is 4 puyos or more, and a chain step takes about half a second
+  if (r.combo > r.lines / 4) return 'chain is longer than the puyos popped';
+  if (r.perfects > r.lines / 4) return 'too many all clears';
+  if (r.lines > (r.time / 1000) * 8 + 8) return 'too many puyos for the time';
+  if (r.level !== Math.min(Math.floor(r.lines / 30) + 1, 15)) return 'level does not match the puyos';
+
+  // the biggest step of a chain is worth about 10 points per puyo for every 700 of bonus, plus dropping and all clears
+  if (r.score > r.lines * 7000 + (r.time / 1000) * 40 + r.perfects * 2100 + 100) return 'score is too high for the puyos';
+  return null;
+}
+
 // records a finished round, only for a round this player paid for. every finished round counts toward the
 // profile, but only a score (or a finished race) goes on the leaderboard
 export function finishRound(user, roundId, result) {
@@ -132,7 +159,8 @@ export function finishRound(user, roundId, result) {
   if (!round || round.userId !== user.id) throw fail(400, 'there is no open round for this score');
   openRounds.delete(roundId); // one result per round, even a rejected one uses it up
 
-  const problem = round.mode === 'blast' ? checkBlast(round, result) : checkResult(round, result);
+  const checks = { blast: checkBlast, puyo: checkPuyo };
+  const problem = (checks[round.mode] || checkResult)(round, result);
   if (problem) {
     console.log(`score from user ${user.id} rejected: ${problem}`);
     throw fail(400, 'that score could not be verified, so it was not saved');
@@ -146,6 +174,7 @@ export function finishRound(user, roundId, result) {
   if (round.mode === 'sprint' && result.won) saved = addScore(user, 'sprint', result.time);
   if (round.mode === 'normal' && result.score > 0) saved = addScore(user, 'normal', result.score);
   if (round.mode === 'blast' && result.score > 0) saved = addScore(user, 'blast', result.score);
+  if (round.mode === 'puyo' && result.score > 0) saved = addScore(user, 'puyo', result.score);
 
   return { ...saved, ...earned };
 }

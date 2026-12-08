@@ -17,6 +17,7 @@ export const LOBBY_KINDS = {
   standard: { name: 'Standard', max: 32, blurb: 'Classic versus. Garbage, targeting and last one standing' },
   royale: { name: 'Battle Royale', max: 99, blurb: 'Up to 99 players. KOs make your attacks stronger' },
   rush: { name: 'Rush', max: 32, blurb: 'A race. The first to clear the lines wins' },
+  puyo: { name: 'Puyo Battle', max: 32, blurb: 'Puyo Puyo rules. Chains send nuisance puyos, last one standing' },
 };
 
 // rush: how many lines the winner has to clear, the host picks
@@ -26,11 +27,12 @@ export const MODES = {
   normal: { name: 'Normal', blurb: 'Endless. Clear lines, beat the highscore! or relax' },
   sprint: { name: '40L', blurb: 'Clear 40 lines as fast as you can' },
   blast: { name: 'Block Blast', blurb: 'Drop pieces on an 8x8 grid and blast them lines!' },
+  puyo: { name: 'Puyo Puyo', blurb: 'Drop pairs, connect 4 of a color and chain the pops!' },
 };
 
 // the multiplayer bar on the menu, it opens the lobbies instead of starting a round
 export const MULTI = { name: 'Multiplayer', blurb: 'Standard, Battle Royale (up to 99) or a Rush race' };
-export const MENU_MODES = ['normal', 'multi', 'sprint', 'blast']; // order of the bars on the menu
+export const MENU_MODES = ['normal', 'multi', 'sprint', 'blast', 'puyo']; // order of the bars on the menu
 
 export const COLORS = {
   G: '#71717a', // garbage
@@ -88,6 +90,14 @@ export const KICKS = {
   '32': [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]],
   '30': [[0, 0], [-1, 0], [-1, -1], [0, 2], [-1, 2]],
   '03': [[0, 0], [1, 0], [1, 1], [0, -2], [1, -2]],
+};
+
+// kicks for a 180 turn, same format. the key is "from rotation" + "to rotation"
+export const KICKS_180 = {
+  '02': [[0, 0], [0, 1], [1, 1], [-1, 1], [1, 0], [-1, 0]],
+  '20': [[0, 0], [0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0]],
+  '13': [[0, 0], [1, 0], [1, 2], [1, 1], [0, 2], [0, 1]],
+  '31': [[0, 0], [-1, 0], [-1, 2], [-1, 1], [0, 2], [0, 1]],
 };
 
 export const KICKS_I = {

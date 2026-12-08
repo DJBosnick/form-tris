@@ -59,7 +59,7 @@ export function useGame(mode, roundId, onScore, versus) {
     const fx = makeEffects();
     const ctx = canvasRef.current.getContext('2d');
     const input = { dir: 0, das: 0, arr: 0, left: false, right: false };
-    const clears = { tspins: 0, tetrises: 0, perfects: 0, combo: 0 };
+    const clears = { tspins: 0, tetrises: 0, perfects: 0, combo: 0, b2bs: 0 };
     gameRef.current = game;
     pausedRef.current = false;
 
@@ -100,11 +100,12 @@ export function useGame(mode, roundId, onScore, versus) {
       if (e.name === 'TETRIS') clears.tetrises++;
       if (e.name.startsWith('T-SPIN') && e.rows.length > 0) clears.tspins++;
       if (e.perfect) clears.perfects++;
+      if (e.b2b) clears.b2bs++;
       clears.combo = Math.max(clears.combo, e.combo);
 
       let kind = 'clear';
       if (e.name === 'TETRIS') kind = 'tetris';
-      else if (e.name.startsWith('T-SPIN')) kind = 'tspin';
+      else if (e.name.includes('-SPIN')) kind = 'tspin';
 
       if (e.name) addPopup(e.name, kind);
       if (e.b2b) addPopup('BACK-TO-BACK', 'b2b');
@@ -193,6 +194,8 @@ export function useGame(mode, roundId, onScore, versus) {
         rotate(game, 1);
       } else if (action === 'rotateCcw') {
         rotate(game, -1);
+      } else if (action === 'rotate180') {
+        rotate(game, 2);
       } else if (action === 'hardDrop') {
         hardDrop(game);
       } else if (action === 'hold') {

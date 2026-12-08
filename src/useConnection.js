@@ -3,7 +3,7 @@ import { openSocket } from './net.js';
 
 // the game connection lives for as long as the player is logged in, so invites reach them on any screen.
 // it reconnects by itself, unless the player opened the game in another tab (close code 4000)
-export function useConnection(user, onReplied) {
+export function useConnection(user, onReplied, onPush) {
   const [socket, setSocket] = useState(null);
   const [online, setOnline] = useState(false);
   const [lobby, setLobby] = useState(null); // the lobby the player is in, null when they are not in one
@@ -11,6 +11,8 @@ export function useConnection(user, onReplied) {
   const [replacedByTab, setReplacedByTab] = useState(false);
   const replied = useRef(onReplied);
   replied.current = onReplied;
+  const push = useRef(onPush);
+  push.current = onPush;
   const userId = user ? user.id : null;
 
   useEffect(() => {
@@ -38,6 +40,8 @@ export function useConnection(user, onReplied) {
         s.on('lobby', (m) => setLobby(m.lobby)),
         s.on('invite', (m) => setInvites((list) => [...list.filter((i) => i.id !== m.invite.id), m.invite])),
         s.on('inviteReply', (m) => replied.current(m)),
+        s.on('announce', (m) => push.current(m)),
+        s.on('baldi', (m) => push.current(m)),
       ];
     }
 

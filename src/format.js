@@ -7,10 +7,15 @@ export function formatTime(ms) {
   return `${min}:${sec}.${hundredths}`;
 }
 
-// personal best saved by the game, null if there isn't one yet
-export function getBest(mode) {
+// personal best for the menu. the leaderboard entry from the server comes first, because the browser only remembers
+// the rounds played on this device. serverBest is { value, rank } or null, null if there isn't one yet
+export function getBest(mode, serverBest) {
   try {
-    const value = Number(localStorage.getItem(`formtris-best-${mode}`)) || 0;
+    let value = Number(localStorage.getItem(`formtris-best-${mode}`)) || 0;
+    if (serverBest) {
+      const better = mode === 'sprint' ? serverBest.value < value : serverBest.value > value;
+      if (!value || better) value = serverBest.value;
+    }
     if (!value) return null;
     return mode === 'sprint' ? formatTime(value) : value.toLocaleString();
   } catch {

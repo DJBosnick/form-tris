@@ -7,6 +7,13 @@ export const PICTURES = {
   dominus: { label: 'Golden Dominus', name: 'Financially Irresponsible', text: "You could've played 166 rounds instead.", file: '/img/dominus.png', price: 5000, rare: true, effect: 'sparkle' },
 };
 
+// pictures with unlock are free rewards for an achievement (the achievement id), they are never sold in the shop
+Object.assign(PICTURES, {
+  'avatar-tetris': { label: 'Tetris Torch', name: 'Tetris Torch', text: 'Unlocked by the Tetris! achievement.', file: '/img/tetrisavatar.png', price: 0, unlock: 'tetris' },
+  'avatar-tspin': { label: 'Spin Flame', name: 'Spin Flame', text: 'Unlocked by the Spin Doctor achievement.', file: '/img/newtspin.png', price: 0, unlock: 'tspin' },
+  'avatar-b2b': { label: 'Back-to-Back Blaze', name: 'Back-to-Back Blaze', text: 'Unlocked by the Back-to-Back achievement.', file: '/img/b2bavatar.png', price: 0, unlock: 'b2b' },
+});
+
 export const DEFAULT_PICTURE = 'caticon1';
 
 // pictures an admin uploads are saved by the server as files and look like upload:12-1700000000000.png

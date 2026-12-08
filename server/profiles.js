@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { getBests } from './leaderboard.js';
 import { ACHIEVEMENTS, RANKS, MAX_SHOWN_RANKS, earnedRanks } from '../src/game/achievements.js';
-import { DEFAULT_PICTURE, PICTURES } from '../src/game/pictures.js';
-import { COSMETIC_RANKS } from '../src/game/shop.js';
+import { DEFAULT_PICTURE, PICTURES, UPLOAD_KEY } from '../src/game/pictures.js';
+import { COSMETIC_RANKS, CUSTOM_RANK } from '../src/game/shop.js';
 import { DEFAULT_KEYS, cleanKeys } from '../src/game/keys.js';
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../data');
@@ -51,6 +51,9 @@ function newStats() {
     sprintRounds: 0,
     sprintFinishes: 0,
     blastRounds: 0,
+    puyoRounds: 0,
+    puyosPopped: 0,
+    maxChain: 0, // longest puyo chain
     matches: 0,
     matchWins: 0,
     realWins: 0, // multiplayer wins (standard, battle royale, rush) in matches with at least one other real player
@@ -71,7 +74,6 @@ function getOrCreate(user) {
       name: user.name,
       joined: Date.now(),
       picture: DEFAULT_PICTURE, // the one the player equipped
-      pictureOverride: null, // { value, by, at } when an admin picked a picture for them, it wins until an admin clears it
       owned: [], // shop items bought or gifted, picture and rank ids
       shownRanks: null, // the titles shown by the name. null means the usual ones, a list is the player's own choice
       titlesV2: true,
@@ -93,7 +95,13 @@ function upgrade(profile) {
   profile.stats = { ...newStats(), ...profile.stats };
   if (!profile.owned) profile.owned = [];
   delete profile.tickets; // multiplayer tickets were replaced by paying on entry
-  if (profile.pictureOverride === undefined) profile.pictureOverride = null;
+  // an admin's pick used to lock the picture. now it is just the player's picture, so move old ones over
+  if (profile.pictureOverride) {
+    const key = profile.pictureOverride.value;
+    if (!profile.owned.includes(key)) profile.owned.push(key);
+    profile.picture = key;
+  }
+  delete profile.pictureOverride;
   if (profile.ban === undefined) profile.ban = null;
   if (!profile.settings) profile.settings = { keys: null, effects: true };
   if (!profile.achievements) profile.achievements = {};
@@ -176,6 +184,18 @@ export function recordSolo(user, mode, result) {
   const profile = getOrCreate(user);
   const s = profile.stats;
 
+  // puyo puyo only shares the round count and the play time, its lines are puyos and its combo is a chain
+  if (mode === 'puyo') {
+    s.rounds++;
+    s.playMs += result.time;
+    s.puyoRounds++;
+    s.puyosPopped += result.lines;
+    s.maxChain = Math.max(s.maxChain, result.combo);
+    const earnedPuyo = unlock(profile, mode, result);
+    save();
+    return earnedPuyo;
+  }
+
   s.rounds++;
   s.playMs += result.time;
   s.lines += result.lines;
@@ -249,7 +269,7 @@ export function recordMatch(rows, info) {
 function canShow(profile, id) {
   if (id === 'owner' || id === 'admin') return adminTitles(profile.id).includes(id);
   if (RANKS.some((rank) => rank.id === id)) return earnedRanks(Object.keys(profile.achievements).length).some((rank) => rank.id === id);
-  if (Object.hasOwn(COSMETIC_RANKS, id)) return profile.owned.includes(id);
+  if (Object.hasOwn(COSMETIC_RANKS, id) || CUSTOM_RANK.test(id)) return profile.owned.includes(id);
   return false;
 }
 
@@ -272,7 +292,7 @@ export function badgesFor(userId) {
 // every title a player could pick from right now, for their own profile
 function pickableTitles(profile) {
   const ranks = earnedRanks(Object.keys(profile.achievements).length).map((rank) => rank.id);
-  const bought = profile.owned.filter((id) => Object.hasOwn(COSMETIC_RANKS, id));
+  const bought = profile.owned.filter((id) => Object.hasOwn(COSMETIC_RANKS, id) || CUSTOM_RANK.test(id));
   return [...adminTitles(profile.id), ...ranks, ...bought];
 }
 
@@ -293,11 +313,17 @@ export function setShownRanks(userId, titles) {
   return shownTitles(profile);
 }
 
-// the picture everyone sees: an admin's choice if there is one, otherwise what the player equipped
+// a picture is the player's if they bought it, were given it, or earned the achievement it comes with
+function ownsPicture(profile, key) {
+  if (profile.owned.includes(key)) return true;
+  const unlock = Object.hasOwn(PICTURES, key) ? PICTURES[key].unlock : null;
+  return !!unlock && !!profile.achievements[unlock];
+}
+
+// the picture everyone sees
 function pictureOfProfile(profile) {
-  if (profile.pictureOverride) return profile.pictureOverride.value;
   const own = profile.picture;
-  return own === DEFAULT_PICTURE || profile.owned.includes(own) ? own : DEFAULT_PICTURE;
+  return own === DEFAULT_PICTURE || ownsPicture(profile, own) ? own : DEFAULT_PICTURE;
 }
 
 export function pictureOf(userId) {
@@ -309,7 +335,7 @@ export function pictureOf(userId) {
 export function equipPicture(userId, key) {
   const profile = profiles[String(userId)];
   if (!profile || typeof key !== 'string') return null;
-  if (key !== DEFAULT_PICTURE && !(Object.hasOwn(PICTURES, key) && profile.owned.includes(key))) return null;
+  if (key !== DEFAULT_PICTURE && !((Object.hasOwn(PICTURES, key) || UPLOAD_KEY.test(key)) && ownsPicture(profile, key))) return null;
 
   profile.picture = key;
   save();
@@ -341,14 +367,13 @@ export function revokeItem(userId, itemId) {
   return true;
 }
 
-// an admin picks a picture for someone (value is any picture key, or null to take the override off)
-export function setPictureOverride(userId, value, by) {
+// an admin picks a picture for someone. it goes in their collection and is equipped, and they can change it whenever they like
+export function setPicture(userId, key) {
   const profile = profiles[String(userId)];
-  if (!profile) return null;
-  const old = profile.pictureOverride ? profile.pictureOverride.value : null;
-  profile.pictureOverride = value ? { value, by, at: Date.now() } : null;
+  if (!profile) return;
+  if (key !== DEFAULT_PICTURE && !profile.owned.includes(key)) profile.owned.push(key);
+  profile.picture = key;
   save();
-  return old; // so the caller can delete an uploaded file that nobody uses any more
 }
 
 // an admin can give or take back an achievement. ranks follow from the count, so they update by themselves
@@ -434,7 +459,6 @@ export function publicProfile(userId, viewerId) {
     id: profile.id,
     name: profile.name,
     picture: pictureOfProfile(profile),
-    pictureByAdmin: !!profile.pictureOverride,
     joined: profile.joined,
     badges: shownTitles(profile),
     stats: profile.stats,
@@ -452,7 +476,7 @@ export function publicProfile(userId, viewerId) {
   if (viewerId === profile.id) {
     view.mine = {
       picture: profile.picture,
-      owned: profile.owned,
+      owned: [...profile.owned, ...Object.keys(PICTURES).filter((k) => PICTURES[k].unlock && ownsPicture(profile, k) && !profile.owned.includes(k))],
       pickable: pickableTitles(profile),
       titles: shownTitles(profile),
     };
@@ -468,7 +492,6 @@ export function adminProfile(userId) {
     ...publicProfile(userId, null),
     owned: profile.owned,
     equipped: profile.picture,
-    override: profile.pictureOverride,
     ban: banOf(userId),
   };
 }

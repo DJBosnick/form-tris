@@ -1,6 +1,6 @@
 import { Badge } from './PlayerLink.jsx';
 import { MAX_SHOWN_RANKS } from '../game/achievements.js';
-import { PICTURES, DEFAULT_PICTURE, pictureFile } from '../game/pictures.js';
+import { PICTURES, DEFAULT_PICTURE, pictureFile, isPictureKey } from '../game/pictures.js';
 
 // the title chooser used on the profile and in the settings. mine comes from the player's own profile (see publicProfile)
 // titles are shown in the order they were picked: hide one and pick it again to move it to the end
@@ -51,20 +51,20 @@ export function TitlePicker({ mine, onToggle, onMove }) {
 }
 
 // the pictures a player owns, plus the free default
-export function PicturePicker({ mine, byAdmin, onPick }) {
-  const keys = [DEFAULT_PICTURE, ...mine.owned.filter((k) => Object.hasOwn(PICTURES, k))];
+export function PicturePicker({ mine, onPick }) {
+  const keys = [DEFAULT_PICTURE, ...mine.owned.filter(isPictureKey)];
+  const nameOf = (key) => (Object.hasOwn(PICTURES, key) ? PICTURES[key].name : 'Custom picture');
 
   return (
     <>
       <p className="fine pick-label">Picture</p>
       <div className="chips aim">
         {keys.map((key) => (
-          <button key={key} type="button" className={mine.picture === key ? 'pic-pick on' : 'pic-pick'} title={PICTURES[key].name} onClick={() => onPick(key)}>
-            <img src={pictureFile(key)} alt={PICTURES[key].name} />
+          <button key={key} type="button" className={mine.picture === key ? 'pic-pick on' : 'pic-pick'} title={nameOf(key)} onClick={() => onPick(key)}>
+            <img src={pictureFile(key)} alt={nameOf(key)} />
           </button>
         ))}
       </div>
-      {byAdmin && <p className="fine">An admin set your picture, so it shows instead of your choice.</p>}
     </>
   );
 }

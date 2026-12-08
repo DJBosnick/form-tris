@@ -4,6 +4,7 @@ import { COLS, ROWS, HIDDEN, CELL, LOBBY_KINDS } from '../game/constants.js';
 import { Stat } from './GameScreen.jsx';
 import Minis, { MiniBoard } from './Minis.jsx';
 import PieceBox from './PieceBox.jsx';
+import { PuyoMatch } from './PuyoScreen.jsx';
 import PlayerLink from './PlayerLink.jsx';
 import Timer from './Timer.jsx';
 import TouchPad from './TouchPad.jsx';
@@ -23,13 +24,9 @@ function split(ids, order) {
   return [sorted.slice(0, half), sorted.slice(half)];
 }
 
-function Match({ socket, seed, kind, goal, you, boards, ids, target, alive, total, place, kos, badges, names, order, onSpectate, onLeave }) {
-  const versus = useRef({ socket, seed, rush: kind === 'rush' }).current;
-  const { canvasRef, boxRef, hud, popups, removePopup, result, getTime } = useGame('versus', null, null, versus);
+// who the garbage goes to. the number keys switch between the choices
+function useAim(socket, choices) {
   const [aim, setAim] = useState('random');
-  const royale = kind === 'royale';
-  const rush = kind === 'rush';
-  const choices = rush ? [] : royale ? aims : aims.slice(0, 3);
 
   function pick(mode) {
     setAim(mode);
@@ -41,7 +38,6 @@ function Match({ socket, seed, kind, goal, you, boards, ids, target, alive, tota
     socket.send({ type: 'target', mode: 'manual', id });
   }
 
-  // number keys change the targeting
   useEffect(() => {
     function onKey(e) {
       const found = choices.find((a) => e.key === a.key);
@@ -50,6 +46,52 @@ function Match({ socket, seed, kind, goal, you, boards, ids, target, alive, tota
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  return { aim, pick, aimAt };
+}
+
+// a Puyo Battle is the same lobby and targeting, only the board and the rules are different
+function PuyoBattle({ socket, seed, kind, boards, ids, target, alive, total, place, kos, names, order, onSpectate, onLeave }) {
+  const choices = aims.slice(0, 3);
+  const { aim, pick, aimAt } = useAim(socket, choices);
+  const [left, right] = split(ids, order);
+  const shownTarget = aim === 'manual' ? target : null;
+
+  const aimBar = (
+    <div className="chips aim">
+      {choices.map((a) => (
+        <button key={a.mode} className={aim === a.mode ? 'chip pick on' : 'chip pick'} onClick={() => pick(a.mode)} title={`Key ${a.key}`}>
+          {a.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <PuyoMatch
+      socket={socket}
+      seed={seed}
+      kind={kind}
+      alive={alive}
+      total={total}
+      kos={kos}
+      place={place}
+      left={<Minis ids={left} boards={boards} names={names} target={shownTarget} onPick={aimAt} kind="puyo" />}
+      right={<Minis ids={right} boards={boards} names={names} target={shownTarget} onPick={aimAt} kind="puyo" />}
+      aimBar={aimBar}
+      onSpectate={onSpectate}
+      onLeave={onLeave}
+    />
+  );
+}
+
+function Match({ socket, seed, kind, goal, you, boards, ids, target, alive, total, place, kos, badges, names, order, onSpectate, onLeave }) {
+  const versus = useRef({ socket, seed, rush: kind === 'rush' }).current;
+  const { canvasRef, boxRef, hud, popups, removePopup, result, getTime } = useGame('versus', null, null, versus);
+  const royale = kind === 'royale';
+  const rush = kind === 'rush';
+  const choices = rush ? [] : royale ? aims : aims.slice(0, 3);
+  const { aim, pick, aimAt } = useAim(socket, choices);
 
   const [left, right] = split(ids, order);
   const out = place !== undefined || result;
@@ -180,12 +222,12 @@ function Spectate({ socket, kind, boards, ids, alive, total, names, order, follo
 
   return (
     <div className="game versus watching">
-      <Minis ids={left} boards={boards} names={names} target={null} onPick={onFollow} />
+      <Minis ids={left} boards={boards} names={names} target={null} onPick={onFollow} kind={kind} />
 
       <div className="board-wrap">
         <div className="mode-tag">Spectating · {LOBBY_KINDS[kind].name}</div>
         <div className="watch-board">
-          <MiniBoard board={shown ? boards[shown] : null} cell={20} />
+          <MiniBoard board={shown ? boards[shown] : null} cell={kind === 'puyo' ? 32 : 20} kind={kind} />
         </div>
         <p className="watch-name">{shown && names[shown] ? names[shown].name : 'Waiting for boards...'}</p>
         <p className="hint">
@@ -196,7 +238,7 @@ function Spectate({ socket, kind, boards, ids, alive, total, names, order, follo
         </button>
       </div>
 
-      <Minis ids={right} boards={boards} names={names} target={null} onPick={onFollow} />
+      <Minis ids={right} boards={boards} names={names} target={null} onPick={onFollow} kind={kind} />
     </div>
   );
 }
@@ -297,6 +339,23 @@ export default function Versus({ socket, lobby, game, onDone, onLeave, onProfile
           order={order}
           follow={follow}
           onFollow={followPlayer}
+          onLeave={onLeave}
+        />
+      ) : game.kind === 'puyo' ? (
+        <PuyoBattle
+          socket={socket}
+          seed={game.seed}
+          kind={game.kind}
+          boards={boards}
+          ids={ids}
+          target={target}
+          alive={alive}
+          total={total}
+          place={out[you]}
+          kos={kos}
+          names={names}
+          order={order}
+          onSpectate={() => setWatching(true)}
           onLeave={onLeave}
         />
       ) : (

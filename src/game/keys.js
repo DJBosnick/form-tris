@@ -6,6 +6,7 @@ export const ACTIONS = [
   { id: 'hardDrop', label: 'Hard drop' },
   { id: 'rotateCw', label: 'Rotate' },
   { id: 'rotateCcw', label: 'Rotate back' },
+  { id: 'rotate180', label: 'Rotate 180', optional: true }, // off until the player picks a key
   { id: 'hold', label: 'Hold' },
   { id: 'pause', label: 'Pause' },
 ];
@@ -17,6 +18,7 @@ export const DEFAULT_KEYS = {
   hardDrop: ['Space'],
   rotateCw: ['ArrowUp', 'KeyX'],
   rotateCcw: ['KeyZ', 'ControlLeft'],
+  rotate180: [],
   hold: ['KeyC', 'ShiftLeft'],
   pause: ['Escape', 'KeyP'],
 };
@@ -50,9 +52,10 @@ export function cleanKeys(input) {
   const out = {};
   const used = new Set();
 
-  for (const { id } of ACTIONS) {
-    const list = input[id];
-    if (!Array.isArray(list) || list.length < 1 || list.length > KEYS_PER_ACTION) return null;
+  for (const { id, optional } of ACTIONS) {
+    let list = input[id];
+    if (list === undefined && optional) list = []; // saved before this key existed
+    if (!Array.isArray(list) || list.length < (optional ? 0 : 1) || list.length > KEYS_PER_ACTION) return null;
     for (const code of list) {
       if (!isBindable(code) || used.has(code)) return null; // the same key can't do two things
       used.add(code);

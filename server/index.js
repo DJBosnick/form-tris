@@ -6,10 +6,11 @@ import { config } from './config.js';
 import { isExpired, oauthUrl, readLoginToken, rememberBalance, getBalance } from './formbar.js';
 import { enter } from './entry.js';
 import { startRound, finishRound } from './rounds.js';
-import { getBoards, getDiscount, getPrice, getEntryPrice } from './leaderboard.js';
+import { getBoards, getBests, getDiscount, getPrice, getEntryPrice } from './leaderboard.js';
 import { attachSockets } from './socket.js';
 import { touchProfile, publicProfile, searchProfiles, setShownRanks, badgesFor, pictureOf, equipPicture, getStatBoards, settingsOf, saveSettings } from './profiles.js';
 import { shopFor, buy, creditsOf } from './shop.js';
+import { submit, customOf, approvedRanks, imagePath, canSeeImage } from './custom.js';
 import { adminRouter, getAnnouncement, avatarDir } from './admin.js';
 
 if (!config.sessionSecret || !config.formbarApiUrl || !config.formbarClientUrl) {
@@ -23,7 +24,14 @@ const isProd = process.env.NODE_ENV === 'production';
 // needed for secure cookies when a proxy like nginx sits in front
 if (isProd) app.set('trust proxy', 1);
 
-app.use(express.json({ limit: '400kb' })); // admin picture uploads are the only big ones
+// pictures have no size limit, so the two upload routes read any size. every other route stays small
+// they only read the body for a logged in player (admins for the admin route), so strangers can't send huge bodies
+const bigJson = express.json({ limit: Infinity });
+const bigBody = (adminOnly) => (req, res, next) => {
+  const user = req.session && req.session.user;
+  if (!user || (adminOnly && !config.adminIds.includes(user.id))) return next();
+  bigJson(req, res, next);
+};
 // the built-in store never deletes expired sessions, so clear them out every hour
 const sessionStore = new session.MemoryStore();
 setInterval(() => {
@@ -42,6 +50,10 @@ const sessionMiddleware = session({
   cookie: { httpOnly: true, sameSite: 'lax', secure: isProd, maxAge: 8 * 60 * 60 * 1000 },
 });
 app.use(sessionMiddleware);
+app.post('/api/shop/custom', bigBody(false));
+app.post('/api/admin/players/:id/picture', bigBody(true));
+app.post('/api/admin/announcement', bigBody(true));
+app.use(express.json({ limit: '400kb' })); // already parsed bodies are skipped
 
 // send the player to formbar to log in, it sends them back to /login/callback
 // if they already have a refresh token (an expired login), formbar renews it without asking for a password
@@ -89,6 +101,7 @@ app.get('/api/me', (req, res) => {
     roundCost: getPrice(user.id), // what this player pays right now, after any discount
     discount: getDiscount(user.id),
     discounts: config.discounts, // what 1st, 2nd and 3rd place get
+    bests: getBests(user.id), // the player's leaderboard entries, shown on the menu
     badges: badgesFor(user.id),
     picture: pictureOf(user.id),
     multiCost: getEntryPrice(user.id), // the multiplayer entry fee, after any discount
@@ -203,6 +216,38 @@ app.post('/api/shop/buy', async (req, res) => {
   if (!user) return;
   const { item, pin, requestId, expectedPrice } = req.body || {};
   res.json(await buy(user, item, pin, requestId, expectedPrice));
+});
+
+// custom pictures and ranks. the price comes from config, the browser can't change it
+app.post('/api/shop/custom', async (req, res) => {
+  const user = paidUser(req, res);
+  if (!user) return;
+  const body = req.body || {};
+  res.json(await submit(user, body, body.pin, body.requestId));
+});
+
+app.get('/api/custom/mine', (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'not logged in' });
+  res.json({ items: customOf(req.session.user.id), prices: config.customPrice });
+});
+
+// the badge details of approved custom ranks, every player needs them to draw other players' badges
+app.get('/api/custom/ranks', (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'not logged in' });
+  res.json({ ranks: approvedRanks() });
+});
+
+// a submission that is still waiting is only visible to its owner and admins
+app.get('/api/custom/:id/image', (req, res) => {
+  const user = req.session.user;
+  if (!user) return res.status(401).json({ error: 'not logged in' });
+  if (!/^\d{1,6}$/.test(req.params.id)) return res.status(404).json({ error: 'not found' });
+  if (!canSeeImage(req.params.id, user, config.adminIds.includes(user.id))) return res.status(403).json({ error: 'not yours' });
+  const file = imagePath(req.params.id);
+  if (!file) return res.status(404).json({ error: 'no image' });
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-cache');
+  res.sendFile(file, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'no image' }); });
 });
 
 // creating or joining a lobby as a player costs the entry fee. entry.js checks, charges and puts the player in

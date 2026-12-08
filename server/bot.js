@@ -1,5 +1,8 @@
 import { COLS, ROWS, SHAPES } from '../src/game/constants.js';
 import { newGame, update, hardDrop } from '../src/game/engine.js';
+import {
+  newPuyoGame, updatePuyo, hardDropPair, runUntilReady, landPair, resolveBoard, NUISANCE, PUYO_COLS, PUYO_ROWS, PUYO_HIDDEN,
+} from '../src/game/puyo.js';
 
 // pieces per second, and how often the bot picks one of its next best spots instead of the best one
 const LEVELS = [
@@ -135,5 +138,70 @@ export function botMove(game, level) {
   piece.rot = pick.rot;
   piece.x = pick.x;
   hardDrop(game);
+  return true;
+}
+
+// ---- the puyo bot. it plays on the real puyo engine too, so chains and nuisance work like they do for people
+
+// a game with the countdown skipped, the first pair is ready
+export function makePuyoBotGame(rng) {
+  const game = newPuyoGame('versus', rng);
+  updatePuyo(game, 3001);
+  return game;
+}
+
+// how tall each column is, and how many neighbours of the same color touch each other
+function ratePuyoBoard(board) {
+  let danger = 0;
+  let touching = 0;
+  let tallest = 0;
+  for (let x = 0; x < PUYO_COLS; x++) {
+    let height = 0;
+    for (let y = 0; y < PUYO_ROWS; y++) {
+      if (board[y][x] !== null) {
+        height = PUYO_ROWS - y;
+        break;
+      }
+    }
+    tallest = Math.max(tallest, height);
+    danger += height * height * 0.15;
+    for (let y = PUYO_HIDDEN; y < PUYO_ROWS; y++) {
+      const color = board[y][x];
+      if (color === null || color === NUISANCE) continue;
+      if (x + 1 < PUYO_COLS && board[y][x + 1] === color) touching++;
+      if (y + 1 < PUYO_ROWS && board[y + 1][x] === color) touching++;
+    }
+  }
+  // the third column is where you lose, keep it low
+  if (board[PUYO_HIDDEN][2] !== null || board[PUYO_HIDDEN + 1][2] !== null) danger += 40;
+  return touching * 3 - danger - (tallest >= 11 ? 60 : 0);
+}
+
+// puts the pair in play somewhere sensible and plays the whole turn out. false means it had nowhere to go
+export function botMovePuyo(game, level) {
+  const pair = game.pair;
+  const options = [];
+  for (let rot = 0; rot < 4; rot++) {
+    for (let x = 0; x < PUYO_COLS; x++) {
+      const landed = landPair(game.board, x, rot, pair.a, pair.b);
+      if (!landed) continue;
+      const result = resolveBoard(landed);
+      // popping is good, a long chain is better
+      const score = result.points / 25 + result.chain * 10 + ratePuyoBoard(result.board);
+      options.push({ x, rot, score });
+    }
+  }
+  if (options.length === 0) return false;
+
+  options.sort((a, b) => b.score - a.score);
+  let pick = options[0];
+  if (Math.random() < LEVELS[level].sloppy) {
+    pick = options[Math.floor(Math.random() * Math.min(5, options.length))];
+  }
+
+  pair.x = pick.x;
+  pair.rot = pick.rot;
+  hardDropPair(game);
+  runUntilReady(game);
   return true;
 }

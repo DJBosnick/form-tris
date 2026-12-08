@@ -5,13 +5,12 @@ import { getBest } from '../format.js';
 
 const planned = [
   { name: 'Light mode', blurb: 'For people who hate their eyes.', color: 'green' },
-  { name: 'Puyo Puyo', blurb: 'A new game mode.', color: 'purple' },
 ];
 
 const places = ['1st', '2nd', '3rd'];
 
 // the texture strip on the end of each mode bar
-const art = { normal: '/img/Pattern01.png', multi: '/img/Pattern03.png', sprint: '/img/Pattern02.png', blast: '/img/Pattern04.png' };
+const art = { normal: '/img/Pattern01.png', multi: '/img/Pattern03.png', sprint: '/img/Pattern02.png', blast: '/img/Pattern04.png', puyo: '/img/Pattern05.png' };
 
 export default function Menu({ user, error, onPlay, onMulti, onLeaderboard, onPlayers, onShop, onAdmin, onSettings, onProfile, onLogout }) {
   let cost = 'FREE';
@@ -49,7 +48,7 @@ export default function Menu({ user, error, onPlay, onMulti, onLeaderboard, onPl
                 <span className="mode-blurb">{info.blurb}</span>
                 <span className="mode-foot">
                   <span className="tag">{multi ? multiCost : cost}</span>
-                  <span className="mode-best">{multi ? `${MIN_PLAYERS}-${LOBBY_KINDS.royale.max} players` : `Best ${getBest(mode) || '--'}`}</span>
+                  <span className="mode-best">{multi ? `${MIN_PLAYERS}-${LOBBY_KINDS.royale.max} players` : `Best ${getBest(mode, user.bests && user.bests[mode]) || '--'}`}</span>
                 </span>
               </span>
               <span className="mode-go">Play</span>

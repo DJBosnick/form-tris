@@ -1,6 +1,6 @@
 import {
   COLS, ROWS, HIDDEN, LOCK_DELAY, MAX_RESETS, SOFT_DROP, SOFT_DROP_MIN_MS, SPRINT_LINES,
-  PIECE_TYPES, SHAPES, KICKS, KICKS_I,
+  PIECE_TYPES, SHAPES, KICKS, KICKS_I, KICKS_180,
 } from './constants.js';
 
 const LINE_POINTS = [0, 100, 300, 500, 800];
@@ -221,7 +221,7 @@ export function moveSide(game, dx) {
   return true;
 }
 
-// dir is 1 for clockwise, -1 for counter clockwise
+// dir is 1 for clockwise, -1 for counter clockwise, 2 for a half turn
 export function rotate(game, dir) {
   if (game.state !== 'playing') return false;
   const p = game.piece;
@@ -229,7 +229,7 @@ export function rotate(game, dir) {
 
   const to = (p.rot + dir + 4) % 4;
   const shape = SHAPES[p.type][to];
-  const kicks = (p.type === 'I' ? KICKS_I : KICKS)[`${p.rot}${to}`];
+  const kicks = dir === 2 ? KICKS_180[`${p.rot}${to}`] : (p.type === 'I' ? KICKS_I : KICKS)[`${p.rot}${to}`];
 
   for (let i = 0; i < kicks.length; i++) {
     const nx = p.x + kicks[i][0];
@@ -240,7 +240,7 @@ export function rotate(game, dir) {
     p.y = ny;
     p.rot = to;
     game.lastRotate = true;
-    game.lastKick = i;
+    game.lastKick = dir === 2 ? -1 : i; // a half turn never counts as the final srs kick
     afterMove(game);
     return true;
   }
@@ -307,10 +307,21 @@ function checkTSpin(game) {
   return 'mini';
 }
 
+// immobile rule for the other pieces: after a rotation, a piece that can't move left, right or up is a spin.
+// they count as mini spins (smaller reward than a full t-spin), the same way TETR.IO's all-mini+ does it
+function checkOtherSpin(game) {
+  const p = game.piece;
+  if (p.type === 'T' || p.type === 'O' || !game.lastRotate) return null;
+
+  const shape = SHAPES[p.type][p.rot];
+  const stuck = [[-1, 0], [1, 0], [0, -1]].every(([dx, dy]) => collides(game.board, shape, p.x + dx, p.y + dy));
+  return stuck ? 'other' : null;
+}
+
 function lockPiece(game) {
   const p = game.piece;
   const shape = SHAPES[p.type][p.rot];
-  const tspin = checkTSpin(game);
+  const tspin = checkTSpin(game) || checkOtherSpin(game);
 
   const cells = [];
   let allHidden = true;
@@ -324,7 +335,7 @@ function lockPiece(game) {
   }
   game.events.push({ type: 'lock', cells });
 
-  const cleared = clearLines(game, tspin);
+  const cleared = clearLines(game, tspin, p.type);
   game.dirty = true;
   if (game.state === 'over') return; // that was the 40th line
 
@@ -364,7 +375,7 @@ function addGarbage(game) {
   if (toppedOut) endGame(game, false);
 }
 
-function clearLines(game, tspin) {
+function clearLines(game, tspin, pieceType) {
   const full = [];
   for (let y = 0; y < ROWS; y++) {
     if (game.board[y].every((cell) => cell !== null)) full.push(y);
@@ -393,6 +404,10 @@ function clearLines(game, tspin) {
   } else if (tspin === 'mini') {
     points = MINI_POINTS[n];
     name = n === 0 ? 'T-SPIN MINI' : `T-SPIN MINI ${LINE_NAMES[n]}`;
+  } else if (tspin === 'other') {
+    points = MINI_POINTS[n];
+    const spin = `${pieceType}-SPIN`;
+    name = n === 0 ? spin : `${spin} ${LINE_NAMES[n]}`;
   }
 
   // tetrises and t-spin clears are "hard", doing two in a row gives a bonus
@@ -422,7 +437,7 @@ function clearLines(game, tspin) {
   if (game.mode === 'versus') {
     let table = ATTACK;
     if (tspin === 'tspin') table = TSPIN_ATTACK;
-    else if (tspin === 'mini') table = MINI_ATTACK;
+    else if (tspin === 'mini' || tspin === 'other') table = MINI_ATTACK;
 
     let attack = table[n] || 0;
     if (b2b) attack++;

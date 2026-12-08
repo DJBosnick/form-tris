@@ -46,7 +46,6 @@ function Detail({ id, onProfile, onChanged }) {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 256 * 1024) return setError('pictures can be up to 256 KB');
     const reader = new FileReader();
     reader.onload = () => act('/picture', { upload: String(reader.result).split(',')[1] }, 'Picture set.');
     reader.readAsDataURL(file);
@@ -116,18 +115,19 @@ function Detail({ id, onProfile, onChanged }) {
           <ConfirmButton ask="Remove score?" disabled={isAdminPlayer} onConfirm={() => act('/scores/remove', { mode: 'blast' }, (d) => (d.removed ? 'Block Blast score removed.' : 'They had no Block Blast score.'))}>
             Remove Block Blast score
           </ConfirmButton>
+          <ConfirmButton ask="Remove score?" disabled={isAdminPlayer} onConfirm={() => act('/scores/remove', { mode: 'puyo' }, (d) => (d.removed ? 'Puyo Puyo score removed.' : 'They had no Puyo Puyo score.'))}>
+            Remove Puyo Puyo score
+          </ConfirmButton>
         </div>
         <p className="fine">Bans only block multiplayer. Admins can not be banned, kicked or have scores removed.</p>
       </div>
 
       <div className="box">
         <h4 className="box-title">Profile picture</h4>
-        <p className="fine">
-          {p.override ? `Set by ${p.override.by}, it stays until you reset it.` : 'Their own choice is showing.'} Anything you set here is easy to undo.
-        </p>
+        <p className="fine">This sets their picture and adds it to their collection. They can change it themselves afterwards.</p>
         <div className="chips">
           {Object.keys(PICTURES).map((key) => (
-            <button key={key} type="button" className={p.override && p.override.value === key ? 'pic-pick on' : 'pic-pick'} title={PICTURES[key].name} onClick={() => act('/picture', { picture: key }, 'Picture set.')}>
+            <button key={key} type="button" className={p.picture === key ? 'pic-pick on' : 'pic-pick'} title={PICTURES[key].name} onClick={() => act('/picture', { picture: key }, 'Picture set.')}>
               <img src={pictureFile(key)} alt={PICTURES[key].name} />
             </button>
           ))}
@@ -137,13 +137,11 @@ function Detail({ id, onProfile, onChanged }) {
             Upload picture
             <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={upload} />
           </label>
-          {p.override && (
-            <button className="btn small ghost" onClick={() => act('/picture', { reset: true }, 'Picture reset.')}>
-              Reset
-            </button>
-          )}
+          <button className="btn small ghost" onClick={() => act('/picture', { reset: true }, 'Picture reset.')}>
+            Reset to default
+          </button>
         </div>
-        <p className="fine">png, jpg, gif or webp, up to 256 KB.</p>
+        <p className="fine">png, jpg, gif or webp.</p>
       </div>
 
       <div className="box">

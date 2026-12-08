@@ -6,16 +6,17 @@ import { formatTime } from '../format.js';
 import { titlesQuiet } from '../cosmetics.js';
 import PlayerLink, { Avatar, Badges } from './PlayerLink.jsx';
 
-// the five boards: three are the solo modes (they give the discounts), two come from multiplayer
+// the six boards: four are the solo modes (they give the discounts), two come from multiplayer
 const BOARDS = [
   { id: 'normal', tab: MODES.normal.name, title: `${MODES.normal.name} · Score`, rule: 'Highest score wins.', art: '/img/Pattern01.png', discounts: true },
   { id: 'sprint', tab: MODES.sprint.name, title: `${MODES.sprint.name} · Time`, rule: 'Fastest time to clear 40 lines wins.', art: '/img/Pattern02.png', discounts: true },
   { id: 'blast', tab: MODES.blast.name, title: `${MODES.blast.name} · Score`, rule: 'Highest score wins.', art: '/img/Pattern04.png', discounts: true },
+  { id: 'puyo', tab: MODES.puyo.name, title: `${MODES.puyo.name} · Score`, rule: 'Highest score wins.', art: '/img/Pattern05.png', discounts: true },
   {
     id: 'wins',
     tab: 'Wins',
     title: 'Most wins',
-    rule: 'Wins in Standard, Battle Royale and Rush.',
+    rule: 'Wins in Standard, Battle Royale, Rush and Puyo Battle.',
     art: '/img/Pattern03.png',
     note: "Wins and KOs only count in matches with at least one other real player, CPUs alone don't count.",
   },
@@ -198,7 +199,7 @@ export default function Leaderboard({ user, onBack, onProfile }) {
                   </li>
                 ))}
               </ul>
-              <p className="fine">Finish in the top 3 on Normal, 40L or Block Blast. Only your biggest discount counts.</p>
+              <p className="fine">Finish in the top 3 on Normal, 40L, Block Blast or Puyo Puyo. Only your biggest discount counts.</p>
               <p className="fine">{user.discount > 0 ? `You get ${user.discount}% off right now.` : 'You have no discount right now.'}</p>
             </div>
           </aside>

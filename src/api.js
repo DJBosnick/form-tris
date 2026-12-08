@@ -67,6 +67,19 @@ export function buyItem(item, pin, requestId, expectedPrice) {
   return request('/api/shop/buy', { method: 'POST', body: JSON.stringify({ item, pin, requestId, expectedPrice }) });
 }
 
+// custom pictures and ranks. body has kind, title, text, colors and an image (base64), the server sets the price
+export function submitCustom(body, pin, requestId) {
+  return request('/api/shop/custom', { method: 'POST', body: JSON.stringify({ ...body, pin, requestId }) });
+}
+
+export function getMyCustom() {
+  return request('/api/custom/mine');
+}
+
+export function getCustomRanks() {
+  return request('/api/custom/ranks');
+}
+
 // creating a lobby, joining one to play, or going from watching to playing. without confirm the server only checks and
 // answers { quote } (or { joined } when it is free). with confirm, pin, requestId and expectedPrice it pays and joins
 export function enterLobby(body) {
