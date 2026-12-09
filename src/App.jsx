@@ -7,6 +7,7 @@ import Menu from './components/Menu.jsx';
 import GameScreen from './components/GameScreen.jsx';
 import BlastScreen from './components/BlastScreen.jsx';
 import PuyoScreen from './components/PuyoScreen.jsx';
+import SandScreen from './components/SandScreen.jsx';
 import PayModal from './components/PayModal.jsx';
 import BuyModal from './components/BuyModal.jsx';
 import Shop from './components/Shop.jsx';
@@ -211,7 +212,7 @@ export default function App() {
     screenKey = 'login';
   } else if (round) {
     const costText = user.playsFree ? 'free' : `${cost} Digipogs`;
-    const Game = { blast: BlastScreen, puyo: PuyoScreen }[round.mode] || GameScreen;
+    const Game = { blast: BlastScreen, puyo: PuyoScreen, sand: SandScreen }[round.mode] || GameScreen;
     screen = (
       <Game
         mode={round.mode}

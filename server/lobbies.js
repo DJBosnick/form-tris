@@ -416,6 +416,12 @@ function endMatch(lobby, results, info) {
   lobby.match = null;
   lobby.status = 'waiting';
   for (const m of lobby.members) m.ready = m.bot;
+  // an entry fee pays for one match. everybody goes back to watching and pays again to play the next one (the owner's entry is free)
+  for (const m of lobby.members) {
+    if (m.bot || m.role !== 'player') continue;
+    m.role = 'spectator';
+    m.paid = false;
+  }
   lobby.dirty = true;
   sendMany(lobby.members.filter((m) => !m.bot).map((m) => m.id), { type: 'results', results });
 

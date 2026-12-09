@@ -118,6 +118,9 @@ function Detail({ id, onProfile, onChanged }) {
           <ConfirmButton ask="Remove score?" disabled={isAdminPlayer} onConfirm={() => act('/scores/remove', { mode: 'puyo' }, (d) => (d.removed ? 'Puyo Puyo score removed.' : 'They had no Puyo Puyo score.'))}>
             Remove Puyo Puyo score
           </ConfirmButton>
+          <ConfirmButton ask="Remove score?" disabled={isAdminPlayer} onConfirm={() => act('/scores/remove', { mode: 'sand' }, (d) => (d.removed ? 'Sandtris score removed.' : 'They had no Sandtris score.'))}>
+            Remove Sandtris score
+          </ConfirmButton>
         </div>
         <p className="fine">Bans only block multiplayer. Admins can not be banned, kicked or have scores removed.</p>
       </div>

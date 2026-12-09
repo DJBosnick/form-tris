@@ -416,9 +416,12 @@ kbd {
 .mode-bar.sprint { --c: var(--orange); --c-dk: var(--orange-dk); }
 .mode-bar.blast { --c: var(--cyan); --c-dk: var(--cyan-dk); }
 .mode-bar.puyo { --c: var(--green); --c-dk: var(--green-dk); }
+.mode-bar.sand { --c: var(--yellow); --c-dk: var(--yellow-dk); }
 /* the puyo pattern is 156px, shown at its own size so the pixels stay sharp */
 .mode-bar.puyo .mode-skew::after,
 .board.puyo .box-title::after { background-size: 156px; image-rendering: pixelated; }
+.mode-bar.sand .mode-skew::after,
+.board.sand .box-title::after { image-rendering: pixelated; }
 
 .mode-skew {
   position: absolute;
@@ -900,6 +903,7 @@ kbd {
 .lobby-row.standard { --c: var(--cyan); }
 .lobby-row.royale { --c: var(--purple); }
 .lobby-row.puyo { --c: var(--green); }
+.lobby-row.sand { --c: var(--yellow); }
 
 .lobby-row:hover {
   background: var(--steel);
@@ -1631,6 +1635,12 @@ button.chip:hover { color: var(--text); }
 .game.puyo .board-row { margin-top: 40px; }
 .game.puyo .board-box canvas.incoming-bar { position: absolute; left: -4px; bottom: calc(100% + 8px); width: auto; height: 34px; }
 .game.puyo .board-box { background-size: 16.667% 8.333%; } /* 6 columns, 12 rows */
+
+/* sandtris: a wider board, and the grains stay sharp when the canvas is scaled */
+.game.sand { --mode-c: var(--yellow); --mode-dk: var(--yellow-dk); }
+.game.sand .board-box { aspect-ratio: 3 / 5; background-size: 10% 6%; } /* 10 blocks wide, about 17 tall */
+.game.sand .board-box canvas { image-rendering: pixelated; }
+.mini.sand canvas { height: 67px; }
 
 .side {
   width: 150px;

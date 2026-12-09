@@ -18,6 +18,7 @@ export const LOBBY_KINDS = {
   royale: { name: 'Battle Royale', max: 99, blurb: 'Up to 99 players. KOs make your attacks stronger' },
   rush: { name: 'Rush', max: 32, blurb: 'A race. The first to clear the lines wins' },
   puyo: { name: 'Puyo Battle', max: 32, blurb: 'Puyo Puyo rules. Chains send nuisance puyos, last one standing' },
+  sand: { name: 'Sandtris Battle', max: 32, blurb: 'Pieces turn to sand. Clears send sand rain, last one standing' },
 };
 
 // rush: how many lines the winner has to clear, the host picks
@@ -28,11 +29,12 @@ export const MODES = {
   sprint: { name: '40L', blurb: 'Clear 40 lines as fast as you can' },
   blast: { name: 'Block Blast', blurb: 'Drop pieces on an 8x8 grid and blast them lines!' },
   puyo: { name: 'Puyo Puyo', blurb: 'Drop pairs, connect 4 of a color and chain the pops!' },
+  sand: { name: 'Sandtris', blurb: 'Pieces turn to sand! Connect a color from wall to wall to clear it' },
 };
 
 // the multiplayer bar on the menu, it opens the lobbies instead of starting a round
 export const MULTI = { name: 'Multiplayer', blurb: 'Standard, Battle Royale (up to 99) or a Rush race' };
-export const MENU_MODES = ['normal', 'multi', 'sprint', 'blast', 'puyo']; // order of the bars on the menu
+export const MENU_MODES = ['normal', 'multi', 'sprint', 'blast', 'puyo', 'sand']; // order of the bars on the menu
 
 export const COLORS = {
   G: '#71717a', // garbage

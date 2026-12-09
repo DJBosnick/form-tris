@@ -1,6 +1,7 @@
 import { COLS, ROWS, HIDDEN, CELL, COLORS, SHAPES } from './constants.js';
 import { BOARD_TYPES } from './versus.js';
 import { getGhostY, fallProgress } from './engine.js';
+import { smoothFall } from './display.js';
 import { drawEffects } from './effects.js';
 
 export function drawCell(ctx, x, y, size, color) {
@@ -44,8 +45,8 @@ export function drawBoard(ctx, game, fx) {
     }
     ctx.globalAlpha = 1;
 
-    // slide the piece part of a row down so the fall looks smooth (logic still moves whole rows)
-    const slide = fallProgress(game) * CELL;
+    // with smooth falling on, slide the piece part of a row down (logic still moves whole rows). off, it jumps row by row
+    const slide = smoothFall() ? fallProgress(game) * CELL : 0;
     for (let r = 0; r < shape.length; r++) {
       for (let c = 0; c < shape.length; c++) {
         if (shape[r][c]) drawCell(ctx, (p.x + c) * CELL, (p.y + r - HIDDEN) * CELL + slide, CELL, COLORS[p.type]);

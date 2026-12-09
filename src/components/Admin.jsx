@@ -105,7 +105,7 @@ function Overview() {
         <p className="fine">What a player pays in Digipogs, before leaderboard discounts. Whole numbers, 1 to 100,000. The new price counts right away.</p>
         <div className="admin-row">
           <label>
-            Solo round (Normal, 40L, Block Blast, Puyo Puyo)
+            Solo round (Normal, 40L, Block Blast, Puyo Puyo, Sandtris)
             <input type="number" min={1} max={100000} value={roundCost} onChange={(e) => setRoundCost(e.target.value)} />
           </label>
           <label>

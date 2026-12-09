@@ -5,9 +5,15 @@ import { Stat } from './GameScreen.jsx';
 import Minis, { MiniBoard } from './Minis.jsx';
 import PieceBox from './PieceBox.jsx';
 import { PuyoMatch } from './PuyoScreen.jsx';
+import { SandMatch } from './SandScreen.jsx';
 import PlayerLink from './PlayerLink.jsx';
 import Timer from './Timer.jsx';
 import TouchPad from './TouchPad.jsx';
+
+// how big the board is drawn when you watch one player, in pixels per cell
+// the kinds that have a board of their own, with the screen that plays them
+const BATTLES = { puyo: { Play: PuyoMatch, miniKind: 'puyo' }, sand: { Play: SandMatch, miniKind: 'sand' } };
+const WATCH_CELL = { puyo: 32, sand: 6 };
 
 // ways to pick who your garbage goes to, clicking a board aims at that player for good
 const aims = [
@@ -50,8 +56,8 @@ function useAim(socket, choices) {
   return { aim, pick, aimAt };
 }
 
-// a Puyo Battle is the same lobby and targeting, only the board and the rules are different
-function PuyoBattle({ socket, seed, kind, boards, ids, target, alive, total, place, kos, names, order, onSpectate, onLeave }) {
+// a Puyo Battle or a Sandtris Battle is the same lobby and targeting, only the board and the rules are different
+function BoardBattle({ Play, miniKind, socket, seed, kind, boards, ids, target, alive, total, place, kos, names, order, onSpectate, onLeave }) {
   const choices = aims.slice(0, 3);
   const { aim, pick, aimAt } = useAim(socket, choices);
   const [left, right] = split(ids, order);
@@ -68,7 +74,7 @@ function PuyoBattle({ socket, seed, kind, boards, ids, target, alive, total, pla
   );
 
   return (
-    <PuyoMatch
+    <Play
       socket={socket}
       seed={seed}
       kind={kind}
@@ -76,8 +82,8 @@ function PuyoBattle({ socket, seed, kind, boards, ids, target, alive, total, pla
       total={total}
       kos={kos}
       place={place}
-      left={<Minis ids={left} boards={boards} names={names} target={shownTarget} onPick={aimAt} kind="puyo" />}
-      right={<Minis ids={right} boards={boards} names={names} target={shownTarget} onPick={aimAt} kind="puyo" />}
+      left={<Minis ids={left} boards={boards} names={names} target={shownTarget} onPick={aimAt} kind={miniKind} />}
+      right={<Minis ids={right} boards={boards} names={names} target={shownTarget} onPick={aimAt} kind={miniKind} />}
       aimBar={aimBar}
       onSpectate={onSpectate}
       onLeave={onLeave}
@@ -227,7 +233,7 @@ function Spectate({ socket, kind, boards, ids, alive, total, names, order, follo
       <div className="board-wrap">
         <div className="mode-tag">Spectating · {LOBBY_KINDS[kind].name}</div>
         <div className="watch-board">
-          <MiniBoard board={shown ? boards[shown] : null} cell={kind === 'puyo' ? 32 : 20} kind={kind} />
+          <MiniBoard board={shown ? boards[shown] : null} cell={WATCH_CELL[kind] || 20} kind={kind} />
         </div>
         <p className="watch-name">{shown && names[shown] ? names[shown].name : 'Waiting for boards...'}</p>
         <p className="hint">
@@ -269,6 +275,8 @@ function Results({ results, kind, you, onDone, onLeave, onProfile }) {
               </li>
             )}
           </ul>
+          {results.filter((r) => !r.bot).length < 2 && <p className="fine">Only one real player was in this match, so it doesn't count toward your stats, wins or achievements.</p>}
+          <p className="fine">An entry fee covers one match. Press Play in the lobby to pay for the next one.</p>
           <div className="modal-buttons">
             <button className="btn ghost" onClick={onLeave}>
               Leave
@@ -341,8 +349,9 @@ export default function Versus({ socket, lobby, game, onDone, onLeave, onProfile
           onFollow={followPlayer}
           onLeave={onLeave}
         />
-      ) : game.kind === 'puyo' ? (
-        <PuyoBattle
+      ) : BATTLES[game.kind] ? (
+        <BoardBattle
+          {...BATTLES[game.kind]}
           socket={socket}
           seed={game.seed}
           kind={game.kind}

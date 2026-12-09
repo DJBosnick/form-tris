@@ -54,6 +54,9 @@ function newStats() {
     puyoRounds: 0,
     puyosPopped: 0,
     maxChain: 0, // longest puyo chain
+    sandRounds: 0,
+    grainsCleared: 0,
+    sandMaxChain: 0, // longest sand chain
     matches: 0,
     matchWins: 0,
     realWins: 0, // multiplayer wins (standard, battle royale, rush) in matches with at least one other real player
@@ -196,6 +199,18 @@ export function recordSolo(user, mode, result) {
     return earnedPuyo;
   }
 
+  // sandtris is the same: its lines are grains and its combo is a chain
+  if (mode === 'sand') {
+    s.rounds++;
+    s.playMs += result.time;
+    s.sandRounds++;
+    s.grainsCleared += result.lines;
+    s.sandMaxChain = Math.max(s.sandMaxChain, result.combo);
+    const earnedSand = unlock(profile, mode, result);
+    save();
+    return earnedSand;
+  }
+
   s.rounds++;
   s.playMs += result.time;
   s.lines += result.lines;
@@ -230,8 +245,9 @@ export function recordMatch(rows, info) {
   const earned = {};
   if (info.ms < (info.kind === 'rush' ? MIN_RUSH_MS : MIN_MATCH_MS)) return earned;
 
-  // wins and KOs on the leaderboards only count when another real player was in the match, bots alone don't
+  // a match with one real player and the rest bots counts for nothing: no stats, wins or achievements. it is only practice
   const humans = rows.filter((row) => !row.bot).length;
+  if (humans < 2) return earned;
 
   for (const row of rows) {
     if (row.bot) continue;
@@ -246,10 +262,8 @@ export function recordMatch(rows, info) {
     s.sent += row.sent;
     s.mostKos = Math.max(s.mostKos, row.kos);
     s.mostSent = Math.max(s.mostSent, row.sent);
-    if (humans >= 2) {
-      if (won) s.realWins++;
-      if (info.kind === 'royale') s.realKos += row.kos;
-    }
+    if (won) s.realWins++;
+    if (info.kind === 'royale') s.realKos += row.kos;
     if (won) {
       s.matchWins++;
       s.wins++;

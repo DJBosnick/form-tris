@@ -6,7 +6,7 @@ import { getPrice, addScore } from './leaderboard.js';
 import { recordSolo } from './profiles.js';
 import { SPRINT_LINES } from '../src/game/constants.js';
 
-const modes = ['normal', 'sprint', 'blast', 'puyo'];
+const modes = ['normal', 'sprint', 'blast', 'puyo', 'sand'];
 const busy = new Set(); // user ids with a payment in progress
 const recent = new Map(); // userId:requestId -> the round we already gave out
 const openRounds = new Map(); // roundId -> who paid for it and when, until its score comes in
@@ -152,6 +152,25 @@ function checkPuyo(round, r) {
   return null;
 }
 
+// sandtris has no lines either. lines is the number of grains cleared and combo is the longest chain
+function checkSand(round, r) {
+  for (const n of [r.score, r.lines, r.level, r.time, r.perfects, r.combo]) {
+    if (!Number.isInteger(n) || n < 0) return 'bad numbers';
+  }
+  if (r.time > Date.now() - round.start - 2500) return 'time is longer than the round';
+
+  // a piece is 144 grains and the rain is slow, so only so many grains can be there to clear
+  if (r.lines > (r.time / 1000) * 700 + 400) return 'too many grains for the time';
+  // a clear is at least a row of 60 grains, and a chain is a run of clears
+  if (r.combo > r.lines / 60) return 'chain is longer than the grains cleared';
+  if (r.perfects > r.lines / 60) return 'too many all clears';
+  if (r.level !== Math.min(Math.floor(r.lines / 1500) + 1, 20)) return 'level does not match the grains';
+
+  // a grain is worth its chain step times the level, and an all clear adds 5000 per level
+  if (r.score > r.lines * r.combo * r.level + r.perfects * 5000 * r.level) return 'score is too high for the grains';
+  return null;
+}
+
 // records a finished round, only for a round this player paid for. every finished round counts toward the
 // profile, but only a score (or a finished race) goes on the leaderboard
 export function finishRound(user, roundId, result) {
@@ -159,7 +178,7 @@ export function finishRound(user, roundId, result) {
   if (!round || round.userId !== user.id) throw fail(400, 'there is no open round for this score');
   openRounds.delete(roundId); // one result per round, even a rejected one uses it up
 
-  const checks = { blast: checkBlast, puyo: checkPuyo };
+  const checks = { blast: checkBlast, puyo: checkPuyo, sand: checkSand };
   const problem = (checks[round.mode] || checkResult)(round, result);
   if (problem) {
     console.log(`score from user ${user.id} rejected: ${problem}`);
@@ -175,6 +194,7 @@ export function finishRound(user, roundId, result) {
   if (round.mode === 'normal' && result.score > 0) saved = addScore(user, 'normal', result.score);
   if (round.mode === 'blast' && result.score > 0) saved = addScore(user, 'blast', result.score);
   if (round.mode === 'puyo' && result.score > 0) saved = addScore(user, 'puyo', result.score);
+  if (round.mode === 'sand' && result.score > 0) saved = addScore(user, 'sand', result.score);
 
   return { ...saved, ...earned };
 }

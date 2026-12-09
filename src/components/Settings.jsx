@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getProfile, chooseRanks, equipPicture, saveSettings } from '../api.js';
 import { ACTIONS, DEFAULT_KEYS, KEYS_PER_ACTION, keyLabel, isBindable, cleanKeys, setActiveKeys } from '../game/keys.js';
+import { smoothFall, setSmoothFall } from '../game/display.js';
 import Logo from './Logo.jsx';
 import { TitlePicker, PicturePicker } from './Pickers.jsx';
 
@@ -81,6 +82,7 @@ function Controls({ user, save }) {
   const [keys, setKeys] = useState(() => cleanKeys(user.settings.keys) || DEFAULT_KEYS);
   const [listening, setListening] = useState(null); // { action, slot } while waiting for a key press
   const [message, setMessage] = useState('');
+  const [smooth, setSmooth] = useState(smoothFall);
 
   // applies the keys to the game right away and saves them
   function change(next) {
@@ -181,6 +183,17 @@ function Controls({ user, save }) {
         ))}
       </ul>
       {message && <p className="error" role="alert">{message}</p>}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={smooth}
+          onChange={(e) => {
+            setSmooth(e.target.checked);
+            setSmoothFall(e.target.checked);
+          }}
+        />{' '}
+        Smooth falling (pieces glide instead of dropping row by row, soft drop too)
+      </label>
       <button type="button" className="btn small ghost" onClick={restore}>
         Restore defaults
       </button>

@@ -165,6 +165,10 @@ export default function Profile({ id, user, lobby, onInvite, onChanged, onClose 
                 <b>{profile.bests.puyo ? `${profile.bests.puyo.value.toLocaleString()} · #${profile.bests.puyo.rank}` : '--'}</b>
               </li>
               <li>
+                <span>Sandtris score</span>
+                <b>{profile.bests.sand ? `${profile.bests.sand.value.toLocaleString()} · #${profile.bests.sand.rank}` : '--'}</b>
+              </li>
+              <li>
                 <span>40L time</span>
                 <b>{profile.bests.sprint ? `${formatTime(profile.bests.sprint.value)} · #${profile.bests.sprint.rank}` : '--'}</b>
               </li>
@@ -199,6 +203,8 @@ export default function Profile({ id, user, lobby, onInvite, onChanged, onClose 
             <Cell label="Best combo" value={`x${s.maxCombo}`} />
             <Cell label="Puyos popped" value={s.puyosPopped.toLocaleString()} />
             <Cell label="Best puyo chain" value={s.maxChain} />
+            <Cell label="Sand cleared" value={(s.grainsCleared || 0).toLocaleString()} />
+            <Cell label="Best sand chain" value={s.sandMaxChain || 0} />
             <Cell label="Matches" value={s.matches.toLocaleString()} />
             <Cell label="Match wins" value={s.matchWins.toLocaleString()} />
             <Cell label="KOs" value={s.kos.toLocaleString()} />

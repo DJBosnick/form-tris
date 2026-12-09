@@ -1,6 +1,6 @@
 // every achievement and rank lives in this file, add a new one by adding a line to the list
 //
-// mode says where it can be earned: 'any', 'normal', 'sprint', 'blast', 'puyo', 'multi', or a list of modes like ['normal', 'sprint']
+// mode says where it can be earned: 'any', 'normal', 'sprint', 'blast', 'puyo', 'sand', 'multi', or a list of modes like ['normal', 'sprint']
 // test(stats, result) runs on the server after a finished round or match, but only in the modes listed
 // stats is the player's saved totals (already updated with this game), result is the game that just ended
 // icon is the short text on the colored tile, color is a piece color from theme.css
@@ -49,6 +49,13 @@ export const ACHIEVEMENTS = [
   { id: 'puyo-chain-4', name: 'Chain Gang', text: 'Make a 4 chain in Puyo Puyo.', icon: 'x4', color: 'orange', mode: 'puyo', test: (s, r) => r.combo >= 4 },
   { id: 'puyo-chain-7', name: 'Domino Effect', text: 'Make a 7 chain in Puyo Puyo.', icon: 'x7', color: 'red', mode: 'puyo', test: (s, r) => r.combo >= 7 },
   { id: 'puyo-allclear', name: 'Squeaky Clean', text: 'Clear every puyo off the board.', icon: 'AC', color: 'yellow', mode: 'puyo', test: (s, r) => r.perfects >= 1 },
+
+  // sandtris. lines holds the grains cleared and combo the longest chain
+  { id: 'sand-5k', name: 'Sandbox', text: 'Score 5,000 in Sandtris.', icon: '5K', color: 'yellow', mode: 'sand', test: (s, r) => r.score >= 5000 },
+  { id: 'sand-100k', name: 'Dune Buggy', text: 'Score 100,000 in Sandtris.', icon: '100K', color: 'orange', mode: 'sand', test: (s, r) => r.score >= 100000 },
+  { id: 'sand-chain-3', name: 'Avalanche', text: 'Make a 3 chain in Sandtris.', icon: 'x3', color: 'orange', mode: 'sand', test: (s, r) => r.combo >= 3 },
+  { id: 'sand-chain-6', name: 'Sandstorm', text: 'Make a 6 chain in Sandtris.', icon: 'x6', color: 'red', mode: 'sand', test: (s, r) => r.combo >= 6 },
+  { id: 'sand-allclear', name: 'Swept Away', text: 'Clear every grain off the board in Sandtris.', icon: 'AC', color: 'yellow', mode: 'sand', test: (s, r) => r.perfects >= 1 },
 
   // multiplayer, a match only counts when it lasted a minute or more
   { id: 'multi-play', name: 'Join the Pile', text: 'Play a multiplayer match.', icon: 'VS', color: 'red', mode: 'multi', test: (s) => s.matches >= 1 },

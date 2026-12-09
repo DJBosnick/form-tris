@@ -1,19 +1,63 @@
 import crypto from 'node:crypto';
 import { encodeBoard, isBoardString, stackHeight, seededRandom, BOARD_SIZE } from '../src/game/versus.js';
-import { makeBotGame, botMove, botDelay, makePuyoBotGame, botMovePuyo } from './bot.js';
+import { makeBotGame, botMove, botDelay, makePuyoBotGame, botMovePuyo, makeSandBotGame, botMoveSand } from './bot.js';
 import { encodePuyoBoard, isPuyoBoardString, puyoStackHeight, PUYO_BOARD_SIZE } from '../src/game/puyo.js';
+import { encodeSandBoard, isSandBoardString, sandStackHeight, addRain, SAND_SIZE } from '../src/game/sand.js';
 import { sendTo, sendMany } from './hub.js';
 
 const COUNTDOWN = 3000; // the game's own countdown, bots wait it out too
 const TICK = 50;
 const PREVIEW_EVERY = 250; // opponent boards go out four times a second
-const PREVIEW_COUNT = { standard: 31, royale: 16, rush: 31, puyo: 31 }; // boards one player is sent, royale only gets a handful
+const PREVIEW_COUNT = { standard: 31, royale: 16, rush: 31, puyo: 31, sand: 31 }; // boards one player is sent, royale only gets a handful
 const AFK_MS = 40000; // a game that never locks a piece in this long is frozen or abandoned
 const SUDDEN_AFTER = 180000; // after 3 minutes garbage starts piling on everyone so matches always end
 const SUDDEN_EVERY = 10000;
 const KO_WINDOW = 20000; // a player who dies within this long of being hit counts as a KO for the attacker
 const MAX_BADGES = 4;
-const PUYO_COLS_PER_ROW = 6;
+
+// what changes from one kind of board to the next: how it is sent over the network, what a bot plays on, and how much a player can attack with
+const TETRIS_RULES = {
+  empty: '0'.repeat(BOARD_SIZE),
+  valid: isBoardString,
+  height: stackHeight,
+  encode: (game) => encodeBoard(game.board),
+  makeBot: makeBotGame,
+  botMove: (game, level) => botMove(game, level),
+  maxAttack: 10,
+  attackPerSecond: 6,
+  attackExtra: 12,
+  suddenSize: 1, // garbage added to everybody each time
+};
+const RULES = {
+  puyo: {
+    empty: '0'.repeat(PUYO_BOARD_SIZE),
+    valid: isPuyoBoardString,
+    height: puyoStackHeight,
+    encode: (game) => encodePuyoBoard(game.board),
+    makeBot: makePuyoBotGame,
+    botMove: (game, level) => botMovePuyo(game, level),
+    maxAttack: 60, // a puyo chain sends a lot more at once than a tetris clear does
+    attackPerSecond: 25,
+    attackExtra: 60,
+    suddenSize: 6, // a whole row of nuisance
+  },
+  sand: {
+    empty: encodeSandBoard(new Uint8Array(SAND_SIZE)),
+    valid: isSandBoardString,
+    height: sandStackHeight,
+    encode: (game) => encodeSandBoard(game.grid),
+    makeBot: makeSandBotGame,
+    botMove: (game, level, ms, bots) => botMoveSand(game, level, ms, bots),
+    maxAttack: 60, // scoops of rain
+    attackPerSecond: 25,
+    attackExtra: 60,
+    suddenSize: 6,
+  },
+};
+
+function rulesFor(kind) {
+  return RULES[kind] || TETRIS_RULES;
+}
 const MODES = ['random', 'attackers', 'knockouts', 'badges', 'manual'];
 
 // starts a match for everyone in the lobby with the player role. onEnd gets the results
@@ -41,7 +85,8 @@ export function startMatch(lobby, onEnd) {
       targetId: null, // who the last attack went to
       hitBy: null,
       hitAt: 0,
-      board: '0'.repeat(lobby.kind === 'puyo' ? PUYO_BOARD_SIZE : BOARD_SIZE),
+      board: rulesFor(lobby.kind).empty,
+      rain: lobby.kind === 'sand', // sand garbage is rain, bots take it in a different way
       ver: 0, // goes up whenever the board changes, so only changed boards get sent
       height: 0,
       lastActive: now + COUNTDOWN,
@@ -51,7 +96,7 @@ export function startMatch(lobby, onEnd) {
       nextAt: 0,
     };
     if (m.bot) {
-      p.game = (lobby.kind === 'puyo' ? makePuyoBotGame : makeBotGame)(seededRandom(seed));
+      p.game = rulesFor(lobby.kind).makeBot(seededRandom(seed));
       p.nextAt = now + COUNTDOWN + 500 + Math.random() * 1500;
       // stronger bots aim smarter
       if (m.level >= 7) p.targetMode = 'knockouts';
@@ -60,7 +105,9 @@ export function startMatch(lobby, onEnd) {
     players.set(p.id, p);
   }
 
+  const bots = [...players.values()].filter((p) => p.bot).length; // the bots share the time there is to think
   const match = {
+    bots,
     lobby,
     kind: lobby.kind,
     target: lobby.kind === 'rush' ? lobby.lines : 0, // rush: lines needed to win
@@ -113,7 +160,7 @@ function tick(match) {
   if (match.kind !== 'rush' && elapsed > SUDDEN_AFTER && now - match.lastSudden >= SUDDEN_EVERY) {
     match.lastSudden = now;
     let lines = 1 + Math.floor((elapsed - SUDDEN_AFTER) / 30000);
-    if (match.kind === 'puyo') lines *= PUYO_COLS_PER_ROW; // a whole row of nuisance
+    lines *= rulesFor(match.kind).suddenSize;
     for (const p of match.players.values()) if (p.alive) deliver(p, lines, null);
   }
 
@@ -124,16 +171,17 @@ function tick(match) {
 }
 
 function botTurn(match, p, now) {
-  const puyo = match.kind === 'puyo';
-  const placed = puyo ? botMovePuyo(p.game, p.level) : botMove(p.game, p.level);
+  const rules = rulesFor(match.kind);
+  const delay = botDelay(p.level);
+  const placed = rules.botMove(p.game, p.level, delay, match.bots);
   for (const e of p.game.events.splice(0)) {
     if (e.type === 'attack') sendAttack(match, p, e.lines);
   }
 
-  p.board = puyo ? encodePuyoBoard(p.game.board) : encodeBoard(p.game.board);
+  p.board = rules.encode(p.game);
   p.ver++;
-  p.height = puyo ? puyoStackHeight(p.board) : stackHeight(p.board);
-  p.nextAt = now + botDelay(p.level);
+  p.height = rules.height(p.board);
+  p.nextAt = now + delay;
 
   if (!placed || p.game.state === 'over') return eliminate(match, p);
   if (match.kind === 'rush') {
@@ -144,7 +192,10 @@ function botTurn(match, p, now) {
 
 // garbage lands on the target, bots take it into their own game and people get told
 function deliver(p, lines, fromId) {
-  if (p.bot) p.game.incoming += lines;
+  if (p.bot) {
+    if (p.rain) addRain(p.game, lines);
+    else p.game.incoming += lines;
+  }
   else sendTo(p.id, { type: 'garbage', lines, from: fromId });
 }
 
@@ -357,23 +408,23 @@ export function matchMessage(match, userId, msg) {
     if (p.lines >= match.target) finishRush(match, p);
   } else if (msg.type === 'attack') {
     const lines = msg.lines;
-    // a puyo chain sends a lot more at once than a tetris clear does, so it gets bigger limits
-    const puyo = match.kind === 'puyo';
-    if (!Number.isInteger(lines) || lines < 1 || lines > (puyo ? 60 : 10)) return;
+    // some boards send a lot more at once than a tetris clear does, so they get bigger limits
+    const rules = rulesFor(match.kind);
+    if (!Number.isInteger(lines) || lines < 1 || lines > rules.maxAttack) return;
 
     // a game can't really send more than this much, anything past it is thrown away
     const seconds = (now - match.startAt) / 1000;
-    if (p.claimed + lines > (puyo ? seconds * 25 + 60 : seconds * 6 + 12)) return;
+    if (p.claimed + lines > seconds * rules.attackPerSecond + rules.attackExtra) return;
     p.claimed += lines;
     sendAttack(match, p, lines);
   } else if (msg.type === 'board') {
-    const puyo = match.kind === 'puyo';
-    if (!(puyo ? isPuyoBoardString(msg.rows) : isBoardString(msg.rows)) || now - p.lastBoard < 100) return;
+    const rules = rulesFor(match.kind);
+    if (!rules.valid(msg.rows) || now - p.lastBoard < 100) return;
     p.lastBoard = now;
     p.lastActive = now;
     p.board = msg.rows;
     p.ver++;
-    p.height = puyo ? puyoStackHeight(msg.rows) : stackHeight(msg.rows);
+    p.height = rules.height(msg.rows);
   } else if (msg.type === 'dead') {
     eliminate(match, p);
   }
