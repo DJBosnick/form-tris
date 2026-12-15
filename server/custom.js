@@ -128,7 +128,7 @@ export async function submit(user, body, pin, requestId) {
     save();
 
     const record = ledger.begin({ userId: user.id, name: user.name, kind: 'custom', item: `${kind}: ${entry.title}`, amount: price, ref: `custom-${entry.id}` });
-    const paid = await charge(user.id, price, Number(pin), `Form-Tris! custom ${kind}: ${entry.title}`);
+    const paid = await charge(user.id, price, String(pin), `Form-Tris! custom ${kind}: ${entry.title}`);
     if (!paid.ok) {
       ledger.finish(record, paid.unsure ? 'unsure' : 'failed', paid.message);
       if (paid.unsure) {

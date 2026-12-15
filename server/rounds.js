@@ -56,9 +56,9 @@ export async function startRound(user, mode, pin, requestId, expectedCost) {
       // rankings change, so only charge the price the player was actually shown
       if (expectedCost !== cost) throw fail(409, `the price is now ${cost} Digipogs, please check it and try again`);
 
-      // formbar wants the pin as a number. the payment is written in the ledger before and after
+      // formbar RC wants the pin as a string (it can start with 0). the payment is written in the ledger before and after
       const record = ledger.begin({ userId: user.id, name: user.name, kind: 'round', item: mode, amount: cost });
-      const paid = await charge(user.id, cost, Number(pin));
+      const paid = await charge(user.id, cost, String(pin));
       if (!paid.ok) {
         ledger.finish(record, paid.unsure ? 'unsure' : 'failed', paid.message);
         throw fail(402, paid.message);

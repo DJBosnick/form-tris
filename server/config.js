@@ -4,9 +4,10 @@ export const config = {
   sessionSecret: process.env.SESSION_SECRET,
   formbarApiUrl: process.env.FORMBAR_API_URL,
   formbarClientUrl: process.env.FORMBAR_CLIENT_URL,
+  apiKey: process.env.API_KEY, // the server's Formbar user API key, used for digipog transfers
 
-  // the http api docs say new endpoints live under /api (/api/v1 is the old one)
-  apiPrefix: '/api',
+  // Formbar RC's REST api lives under /api/v1 on the API host
+  apiPrefix: '/api/v1',
 
   roundCost: 30, // normal and 40L, per round
   multiplayerCost: 30, // the fee to create or join a multiplayer lobby as a player. leaderboard discounts apply to it too

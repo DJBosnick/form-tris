@@ -13,7 +13,7 @@ import { shopFor, buy, creditsOf } from './shop.js';
 import { submit, customOf, approvedRanks, imagePath, canSeeImage } from './custom.js';
 import { adminRouter, getAnnouncement, avatarDir } from './admin.js';
 
-if (!config.sessionSecret || !config.formbarApiUrl || !config.formbarClientUrl) {
+if (!config.sessionSecret || !config.formbarApiUrl || !config.formbarClientUrl || !config.apiKey) {
   console.error('missing settings, copy .env.example to .env and fill it in');
   process.exit(1);
 }
@@ -68,10 +68,10 @@ app.get('/login/callback', async (req, res) => {
     return res.redirect('/?error=login');
   }
 
-  // the login token is a jwt with the player's info inside, no extra formbar call is needed
-  const login = readLoginToken(token);
+  // formbar checks the token for us (GET /api/v1/user/me), a bad one ends here with an error, not another trip through /oauth
+  const login = await readLoginToken(token);
   if (!login || isExpired(login.exp)) {
-    console.log('login token was unreadable or already expired');
+    console.log('login token was rejected by formbar or already expired');
     return res.redirect('/?error=login');
   }
 

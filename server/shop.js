@@ -151,7 +151,7 @@ export async function buy(user, itemId, pin, requestId, expectedPrice) {
     save();
     const record = ledger.begin({ userId: user.id, name: user.name, kind: 'shop', item: itemId, amount: price, ref: entry.id });
 
-    const paid = await charge(user.id, price, Number(pin), `Form-Tris! shop: ${item.name}`);
+    const paid = await charge(user.id, price, String(pin), `Form-Tris! shop: ${item.name}`);
     if (!paid.ok) {
       ledger.finish(record, paid.unsure ? 'unsure' : 'failed', paid.message);
       entry.status = paid.unsure ? 'unknown' : 'failed';
@@ -235,7 +235,7 @@ export async function payEntry(user, price, pin, requestId, expectedPrice, commi
       save();
       const record = ledger.begin({ userId: user.id, name: user.name, kind: 'entry', item: ENTRY, amount: price, ref: entry.id });
 
-      const paid = await charge(user.id, price, Number(pin), 'Form-Tris! multiplayer entry');
+      const paid = await charge(user.id, price, String(pin), 'Form-Tris! multiplayer entry');
       if (!paid.ok) {
         ledger.finish(record, paid.unsure ? 'unsure' : 'failed', paid.message);
         entry.status = paid.unsure ? 'unknown' : 'failed';

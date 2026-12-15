@@ -416,12 +416,12 @@ kbd {
 .mode-bar.sprint { --c: var(--orange); --c-dk: var(--orange-dk); }
 .mode-bar.blast { --c: var(--cyan); --c-dk: var(--cyan-dk); }
 .mode-bar.puyo { --c: var(--green); --c-dk: var(--green-dk); }
-.mode-bar.sand { --c: var(--yellow); --c-dk: var(--yellow-dk); }
+.mode-bar.sand { --c: var(--sand); --c-dk: var(--sand-dk); }
 /* the puyo pattern is 156px, shown at its own size so the pixels stay sharp */
 .mode-bar.puyo .mode-skew::after,
 .board.puyo .box-title::after { background-size: 156px; image-rendering: pixelated; }
 .mode-bar.sand .mode-skew::after,
-.board.sand .box-title::after { image-rendering: pixelated; }
+.board.sand .box-title::after { background-size: 128px; image-rendering: pixelated; }
 
 .mode-skew {
   position: absolute;
@@ -669,6 +669,8 @@ kbd {
 .board.blast, .tab.blast, .standing.blast { --c: var(--cyan); --c-dk: var(--cyan-dk); --accent: var(--cyan); }
 .board.wins, .tab.wins, .standing.wins { --c: var(--green); --c-dk: var(--green-dk); --accent: var(--green); }
 .board.kos, .tab.kos, .standing.kos { --c: var(--red); --c-dk: var(--red-dk); --accent: var(--red); }
+.board.puyo, .tab.puyo, .standing.puyo { --c: var(--green); --c-dk: var(--green-dk); --accent: var(--green); }
+.board.sand, .tab.sand, .standing.sand { --c: var(--sand); --c-dk: var(--sand-dk); --accent: var(--sand); }
 
 /* the top 3 stand on a podium, first place in the middle and the tallest */
 
@@ -903,7 +905,7 @@ kbd {
 .lobby-row.standard { --c: var(--cyan); }
 .lobby-row.royale { --c: var(--purple); }
 .lobby-row.puyo { --c: var(--green); }
-.lobby-row.sand { --c: var(--yellow); }
+.lobby-row.sand { --c: var(--sand); }
 
 .lobby-row:hover {
   background: var(--steel);
@@ -1637,7 +1639,7 @@ button.chip:hover { color: var(--text); }
 .game.puyo .board-box { background-size: 16.667% 8.333%; } /* 6 columns, 12 rows */
 
 /* sandtris: a wider board, and the grains stay sharp when the canvas is scaled */
-.game.sand { --mode-c: var(--yellow); --mode-dk: var(--yellow-dk); }
+.game.sand { --mode-c: var(--sand); --mode-dk: var(--sand-dk); }
 .game.sand .board-box { aspect-ratio: 3 / 5; background-size: 10% 6%; } /* 10 blocks wide, about 17 tall */
 .game.sand .board-box canvas { image-rendering: pixelated; }
 .mini.sand canvas { height: 67px; }
